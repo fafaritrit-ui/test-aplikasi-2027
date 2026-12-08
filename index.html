@@ -145,9 +145,10 @@
 
     <!-- TAB 2: PENGELUARAN -->
     <div id="pengeluaran-tab" class="tab-content-area d-none">
-      <div class="card shadow-sm p-4 bg-white" style="max-width: 500px; margin: 0 auto;">
-        <h5 class="fw-bold mb-3 border-bottom pb-2 text-danger">💸 Input Pengeluaran Kasir</h5>
+      <div class="card shadow-sm p-4 bg-white mb-4" style="max-width: 500px; margin: 0 auto;">
+        <h5 class="fw-bold mb-3 border-bottom pb-2 text-danger" id="expFormTitle">💸 Input Pengeluaran Kasir</h5>
         <form onsubmit="submitPengeluaran(event)">
+          <input type="hidden" id="expEditId" value="">
           <div class="mb-3">
             <label class="form-label fw-semibold">Tanggal & Waktu Pengeluaran</label>
             <input type="datetime-local" id="expDate" class="form-control" required>
@@ -160,8 +161,26 @@
             <label class="form-label fw-semibold">Total Biaya Pengeluaran (Rp)</label>
             <input type="number" id="expCost" class="form-control" placeholder="0" required>
           </div>
-          <button type="submit" class="btn btn-danger w-100 fw-bold py-2">Simpan Pengeluaran</button>
+          <button type="submit" id="btnSubmitExp" class="btn btn-danger w-100 fw-bold py-2">Simpan Pengeluaran</button>
+          <button type="button" id="btnCancelEditExp" class="btn btn-secondary w-100 fw-bold py-2 mt-2 d-none" onclick="batalEditPengeluaran()">Batal Edit</button>
         </form>
+      </div>
+
+      <div class="card shadow-sm p-4 bg-white">
+        <h5 class="fw-bold mb-3 border-bottom pb-2 text-danger">📋 Daftar Pengeluaran</h5>
+        <div class="table-responsive">
+          <table class="table table-sm table-striped align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Tanggal</th>
+                <th>Deskripsi / Keperluan</th>
+                <th>Nominal</th>
+                <th id="thExpAksi" class="d-none">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="expenseTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
 

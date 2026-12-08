@@ -375,7 +375,7 @@ function build58mmReceipt(subtotal, discount, total, items, cName, pMethod, paid
             <span>${dateStr}</span>
           </div>
           <div style="display:flex; justify-content:space-between; word-break: break-all;">
-            <span>Nota:</span>
+            <span>No. Nota/Pesan:</span>
             <span style="font-weight:700;">${notaId}</span>
           </div>
           <div style="display:flex; justify-content:space-between;">
@@ -710,6 +710,7 @@ function applyFilters() {
   if(document.getElementById('repKasQRIS')) document.getElementById('repKasQRIS').innerText = "Rp " + kasQRIS.toLocaleString('id-ID');
 
   if(document.getElementById('cashFlowTableBody')) document.getElementById('cashFlowTableBody').innerHTML = cfRows || '<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada jurnal arus kas.</td></tr>';
+  renderExpenseList();
 }
 
 function lihatRincianModal(id) {
@@ -831,8 +832,91 @@ function hapusNota(id) {
   }
 }
 
+function renderExpenseList() {
+  const tbody = document.getElementById('expenseTableBody');
+  const thAksi = document.getElementById('thExpAksi');
+  if (!tbody) return;
+
+  const isOwnerOrSpv = (currentUser.role === 'owner' || currentUser.role === 'supervisor');
+  if (thAksi) {
+    if (isOwnerOrSpv) thAksi.classList.remove('d-none');
+    else thAksi.classList.add('d-none');
+  }
+
+  const expenses = cachedReportData.expenses || [];
+  if (expenses.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${isOwnerOrSpv ? 4 : 3}" class="text-center text-muted py-3">Belum ada data pengeluaran.</td></tr>`;
+    return;
+  }
+
+  let rows = '';
+  expenses.forEach(exp => {
+    const costVal = parseFloat(exp.cost) || 0;
+    const aksiTd = isOwnerOrSpv ? `
+      <td>
+        <button class="btn btn-sm btn-outline-warning py-0 me-1" onclick="editPengeluaran('${exp.id}')">Edit</button>
+        <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusPengeluaran('${exp.id}')">Hapus</button>
+      </td>` : '';
+    rows += `
+      <tr>
+        <td>${exp.date || '-'}</td>
+        <td><strong>${exp.desc || '-'}</strong></td>
+        <td class="fw-bold text-danger">Rp ${costVal.toLocaleString('id-ID')}</td>
+        ${aksiTd}
+      </tr>`;
+  });
+  tbody.innerHTML = rows;
+}
+
+function editPengeluaran(id) {
+  const exp = (cachedReportData.expenses || []).find(item => item.id === id);
+  if (!exp) return alert("Data pengeluaran tidak ditemukan!");
+
+  document.getElementById('expEditId').value = exp.id;
+  document.getElementById('expDesc').value = exp.desc || '';
+  document.getElementById('expCost').value = parseFloat(exp.cost) || 0;
+  if (exp.date) {
+    const formatted = String(exp.date).replace(' ', 'T').substring(0, 16);
+    document.getElementById('expDate').value = formatted;
+  }
+  document.getElementById('expFormTitle').innerText = "✏️ Edit Pengeluaran Kasir";
+  document.getElementById('btnSubmitExp').innerText = "Update Pengeluaran";
+  document.getElementById('btnCancelEditExp').classList.remove('d-none');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function batalEditPengeluaran() {
+  document.getElementById('expEditId').value = '';
+  document.getElementById('expDesc').value = '';
+  document.getElementById('expCost').value = '';
+  document.getElementById('expFormTitle').innerText = "💸 Input Pengeluaran Kasir";
+  document.getElementById('btnSubmitExp').innerText = "Simpan Pengeluaran";
+  document.getElementById('btnCancelEditExp').classList.add('d-none');
+}
+
+function hapusPengeluaran(id) {
+  if (currentUser.role !== 'owner' && currentUser.role !== 'supervisor') {
+    return alert("Hanya Owner atau Supervisor yang dapat menghapus pengeluaran!");
+  }
+  if (confirm(`Hapus pengeluaran ${id}? Data di database D1 akan terhapus.`)) {
+    showLoading("Menghapus Pengeluaran...");
+    fetch(`${API_BASE}/deleteExpenseFromApp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    })
+    .then(res => res.json())
+    .then(() => {
+      hideLoading();
+      alert("Pengeluaran berhasil dihapus!");
+      loadReport();
+    });
+  }
+}
+
 function submitPengeluaran(e) {
   e.preventDefault();
+  const editId = document.getElementById('expEditId') ? document.getElementById('expEditId').value : '';
   const descInput = document.getElementById('expDesc').value;
   const costInput = parseFloat(document.getElementById('expCost').value) || 0;
   const expDateInput = document.getElementById('expDate').value;
@@ -840,9 +924,9 @@ function submitPengeluaran(e) {
   if (!descInput || costInput <= 0) return alert("Mohon isi deskripsi dan nominal pengeluaran!");
 
   let finalDateStr = expDateInput ? expDateInput.replace('T', ' ') + ':00' : new Date().toISOString();
-  const data = { id: "EXP-" + Date.now(), description: descInput, cost: costInput, createdAt: finalDateStr };
+  const data = { id: editId || ("EXP-" + Date.now()), description: descInput, cost: costInput, createdAt: finalDateStr };
 
-  showLoading("Menyimpan Pengeluaran...");
+  showLoading(editId ? "Memperbarui Pengeluaran..." : "Menyimpan Pengeluaran...");
   fetch(`${API_BASE}/saveExpenseFromApp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -851,9 +935,8 @@ function submitPengeluaran(e) {
   .then(res => res.json())
   .then(() => {
     hideLoading();
-    alert("Pengeluaran Berhasil Disimpan!");
-    document.getElementById('expDesc').value = '';
-    document.getElementById('expCost').value = '';
+    alert(editId ? "Pengeluaran Berhasil Diperbarui!" : "Pengeluaran Berhasil Disimpan!");
+    batalEditPengeluaran();
     loadReport();
   });
 }

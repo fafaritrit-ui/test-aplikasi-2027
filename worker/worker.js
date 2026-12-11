@@ -12,7 +12,7 @@ export default {
       return new Response(null, { headers: corsHeaders });
     }
 
-    // HELPER WAKTU WIB (Asia/Jakarta GMT+7) PRESI
+    // HELPER WAKTU WIB (Asia/Jakarta GMT+7) PRESISI
     function getWIBTimestamp() {
       const now = new Date();
       const jkt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
@@ -24,6 +24,8 @@ export default {
       const ss = String(jkt.getSeconds()).padStart(2, '0');
       return `${YYYY}-${MM}-${DD} ${hh}:${mm}:${ss}`;
     }
+
+    const DEFAULT_FOOTER = "BNI : 4030560332\nMandiri : 1780002169163\na/n CV. MULTIMEDIA TRIWIRA PROMOSINDO\nProses Order Setelah Pembayaran\nTerima Kasih Atas Kunjungan Anda";
 
     try {
       // 1. CHECK LOGIN
@@ -39,7 +41,7 @@ export default {
         return Response.json({ success: false, message: "Username/Password Salah!" }, { headers: corsHeaders });
       }
 
-      // 2. GET MASTER DATA (DIAMANKAN & SERTAKAN SETTINGS UNTUK BACKUP)
+      // 2. GET MASTER DATA
       if (url.pathname === "/api/getMasterData" && request.method === "GET") {
         const { results: categoriesRaw } = await env.DB.prepare("SELECT Category FROM category").all();
         const categories = categoriesRaw ? categoriesRaw.map(c => c.Category) : [];
@@ -52,8 +54,7 @@ export default {
 
         const { results: users } = await env.DB.prepare("SELECT id, username, role FROM users").all();
         const { results: customers } = await env.DB.prepare("SELECT * FROM customers").all();
-        
-        // PENTING: Sertakan settings agar Sheet 'settings' di Google Sheets terisi
+
         const { results: settingsRaw } = await env.DB.prepare("SELECT key, value FROM settings").all();
         let settings = {};
         if (settingsRaw) settingsRaw.forEach(r => settings[r.key] = r.value);
@@ -88,6 +89,7 @@ export default {
             method: o.paymentMethod,
             paymentMethod: o.paymentMethod,
             jenis: o.jenis || "",
+            kasir: o.input || "Kasir",
             input: o.input || "Kasir",
             payHistory: payHistory,
             Paidhistory: o.Paidhistory || "[]",
@@ -100,6 +102,7 @@ export default {
 
         let expenses = (rawExpenses || []).map(e => ({
           id: e.id,
+          desc: e.description,
           description: e.description,
           cost: e.cost,
           date: e.createdAt,
@@ -153,13 +156,11 @@ export default {
         return Response.json({ orders, expenses, cashFlowList, rawOrderDetails }, { headers: corsHeaders });
       }
 
-      // 4. SAVE ORDER (WAKTU DITETAPKAN DENGAN JAM WIB)
+      // 4. SAVE ORDER
       if (url.pathname === "/api/saveOrderFromApp" && request.method === "POST") {
         const data = await request.json();
         let nominalBayar = Number(data.paidAmount ?? data.paid ?? 0);
         let totalBelanja = Number(data.totalCost || 0);
-
-        // Gunakan WIB timestamp jika data.createdAt kosong
         const orderTime = data.createdAt || getWIBTimestamp();
 
         const payHistory = [];
@@ -220,7 +221,7 @@ export default {
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 
-      // 5. UPDATE PAYMENT STATUS (WAKTU WIB)
+      // 5. UPDATE PAYMENT STATUS
       if (url.pathname === "/api/updatePaymentStatusFromApp" && request.method === "POST") {
         const { id, status, totalPaid, method, addPaidAmount, payDateStr } = await request.json();
         const order = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first();
@@ -262,7 +263,7 @@ export default {
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 
-      // 7. GET & SAVE SHOP SETTINGS
+      // 7. GET & SAVE SHOP SETTINGS (TERMASUK PRINTER WIDTH & FOOTER REKENING)
       if (url.pathname === "/api/getShopSettings" && request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT key, value FROM settings").all();
         let map = {};
@@ -271,17 +272,21 @@ export default {
           shopName: map.shopName || map.Sketsa || "TEST APLIKASI 2027",
           address: map.address || "Gresik",
           phone: map.phone || "-",
-          logoUrl: map.logoUrl || ""
+          logoUrl: map.logoUrl || "",
+          printerWidth: map.printerWidth || "80mm",
+          receiptFooter: map.receiptFooter !== undefined ? map.receiptFooter : DEFAULT_FOOTER
         }, { headers: corsHeaders });
       }
 
       if (url.pathname === "/api/saveShopSettings" && request.method === "POST") {
-        const { shopName, address, phone, logoUrl } = await request.json();
+        const { shopName, address, phone, logoUrl, printerWidth, receiptFooter } = await request.json();
         const batch = [
-          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shopName', ?)").bind(shopName),
-          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('address', ?)").bind(address),
-          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('phone', ?)").bind(phone),
-          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('logoUrl', ?)").bind(logoUrl)
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shopName', ?)").bind(shopName || ""),
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('address', ?)").bind(address || ""),
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('phone', ?)").bind(phone || ""),
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('logoUrl', ?)").bind(logoUrl || ""),
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('printerWidth', ?)").bind(printerWidth || "80mm"),
+          env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('receiptFooter', ?)").bind(receiptFooter !== undefined ? receiptFooter : DEFAULT_FOOTER)
         ];
         await env.DB.batch(batch);
         return Response.json({ success: true }, { headers: corsHeaders });
@@ -292,6 +297,12 @@ export default {
         const data = await request.json();
         const expenseTime = data.createdAt || getWIBTimestamp();
         await env.DB.prepare("INSERT OR REPLACE INTO expenses (id, description, cost, createdAt) VALUES (?, ?, ?, ?)").bind(data.id, data.description, data.cost, expenseTime).run();
+        return Response.json({ success: true }, { headers: corsHeaders });
+      }
+
+      if (url.pathname === "/api/deleteExpenseFromApp" && request.method === "POST") {
+        const { id } = await request.json();
+        await env.DB.prepare("DELETE FROM expenses WHERE id = ?").bind(id).run();
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 
@@ -309,7 +320,11 @@ export default {
 
       if (url.pathname === "/api/saveUserData" && request.method === "POST") {
         const data = await request.json();
-        await env.DB.prepare("INSERT OR REPLACE INTO users (id, username, password, role, createdAt) VALUES (?, ?, ?, ?, ?)").bind(data.id, data.username, data.password, data.role, getWIBTimestamp()).run();
+        if (data.password && data.password.trim() !== "") {
+          await env.DB.prepare("INSERT OR REPLACE INTO users (id, username, password, role, createdAt) VALUES (?, ?, ?, ?, ?)").bind(data.id, data.username, data.password, data.role, getWIBTimestamp()).run();
+        } else {
+          await env.DB.prepare("UPDATE users SET username = ?, role = ? WHERE id = ?").bind(data.username, data.role, data.id).run();
+        }
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 

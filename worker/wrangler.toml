@@ -1,0 +1,8 @@
+name = "test-aplikasi-2027"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "test-aplikasi-2027"
+database_id = "81b3c57b-387d-4b7b-a809-2f484162a5df"

@@ -67,14 +67,17 @@
 <div id="view-main" class="d-none">
   <nav class="navbar navbar-expand-lg navbar-white bg-white shadow-sm mb-4 no-print">
     <div class="container">
-      <a class="navbar-brand fw-bold text-primary" href="#">TEST APLIKASI 2027</a>
+      <a class="navbar-brand fw-bold text-primary" href="#" id="navBrandTitle">TEST APLIKASI 2027</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
       <div class="collapse navbar-collapse" id="navbarNav">
         <ul class="navbar-nav ms-auto">
           <li class="nav-item"><a class="nav-link active" onclick="switchTab('kasir-tab', this)">Kasir</a></li>
-          <li class="nav-item"><a class="nav-link" onclick="switchTab('pengeluaran-tab', this)">Pengeluaran</a></li>
+          <li class="nav-item"><a class="nav-link" onclick="switchTab('pengeluaran-tab', this); loadReport();">Pengeluaran</a></li>
           <li class="nav-item"><a class="nav-link" onclick="switchTab('laporan-tab', this); loadReport();">Laporan</a></li>
-          <li class="nav-item"><a class="nav-link" onclick="switchTab('master-tab', this); reloadMasterTabs();">Master Data</a></li>
-          <li class="nav-item"><a class="nav-link" onclick="switchTab('settings-tab', this)">Setting Toko</a></li>
+          <li class="nav-item" id="navItemMaster"><a class="nav-link" onclick="switchTab('master-tab', this); reloadMasterTabs();">Master Data</a></li>
+          <li class="nav-item" id="navItemSettings"><a class="nav-link" onclick="switchTab('settings-tab', this)">Setting Toko</a></li>
           <li class="nav-item ms-2"><button class="btn btn-outline-danger btn-sm my-1" id="btnLogoutNav" onclick="logoutApp()">Keluar</button></li>
         </ul>
       </div>
@@ -136,7 +139,10 @@
         </div>
         <div class="col-lg-5 mb-4">
           <div class="card shadow-sm p-4 bg-white">
-            <h5 class="fw-bold mb-3 border-bottom pb-2">Live Preview Struk</h5>
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+              <h5 class="fw-bold m-0">Live Preview Struk</h5>
+              <span class="badge bg-dark" id="badgePrinterSize">80mm</span>
+            </div>
             <div class="p-3 receipt-preview rounded shadow-sm" id="liveReceiptView"></div>
           </div>
         </div>
@@ -240,20 +246,6 @@
 
           <h6 class="fw-bold text-dark mb-2">Jurnal Mutasi Kas</h6>
           <div class="table-responsive"><table class="table table-sm table-striped align-middle"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>Metode</th><th>Jumlah</th></tr></thead><tbody id="cashFlowTableBody"></tbody></table></div>
-       
-       <!-- Ditaruh di bagian bawah dalam kotakan RINGKASAN TOTAL ARUS KAS -->
-<div style="margin-top: 15px; padding: 12px; background-color: #e8f5e9; border: 2px dashed #2e7d32; border-radius: 8px; text-align: center;">
-  <span style="font-size: 14px; font-weight: bold; color: #1b5e20;">
-    💵 JUMLAH CASH DISETOR HARI INI (${tanggalSetor}):
-  </span>
-  <div style="font-size: 22px; font-weight: bold; color: #2e7d32; margin-top: 4px;">
-    Rp ${totalSetorCash.toLocaleString('id-ID')}
-  </div>
-  <small style="color: #555; font-size: 11px; display: block; margin-top: 2px;">
-    (Rumus: Cash Masuk [Rp ${totalCashIn.toLocaleString('id-ID')}] - Cash Keluar [Rp ${totalCashOut.toLocaleString('id-ID')}])
-  </small>
-</div>
-       
         </div>
 
         <!-- SUB LAPORAN 3: DAFTAR TRANSAKSI -->
@@ -304,7 +296,7 @@
       <div class="card shadow-sm p-4 bg-white">
         <ul class="nav nav-tabs sub-nav mb-4">
           <li class="nav-item"><a class="nav-link active" id="btn-sub-prod" onclick="switchSubMaster('sub-produk')">Master Produk</a></li>
-          <li class="nav-item"><a class="nav-link" id="btn-sub-user" onclick="switchSubMaster('sub-user')">Master Karyawan</a></li>
+          <li class="nav-item" id="subNavUserItem"><a class="nav-link" id="btn-sub-user" onclick="switchSubMaster('sub-user')">Master Karyawan (Admin)</a></li>
           <li class="nav-item"><a class="nav-link" id="btn-sub-cust" onclick="switchSubMaster('sub-pelanggan')">Master Pelanggan</a></li>
         </ul>
 
@@ -314,7 +306,7 @@
         </div>
 
         <div id="sub-user" class="sub-master-content d-none">
-          <div class="d-flex justify-content-between mb-3"><h6 class="fw-bold text-secondary">Daftar Karyawan / Akses Users</h6><button class="btn btn-sm btn-success fw-bold" onclick="openUserModal()">+ Tambah Karyawan</button></div>
+          <div class="d-flex justify-content-between mb-3"><h6 class="fw-bold text-secondary">Daftar Karyawan / Akses Users (Khusus Admin)</h6><button class="btn btn-sm btn-success fw-bold" onclick="openUserModal()">+ Tambah Karyawan</button></div>
           <div class="table-responsive"><table class="table table-sm table-striped align-middle"><thead><tr><th>ID</th><th>Username</th><th>Password</th><th>Role</th><th>Aksi</th></tr></thead><tbody id="masterUserBody"></tbody></table></div>
         </div>
 
@@ -327,14 +319,42 @@
 
     <!-- TAB 5: SETTING TOKO -->
     <div id="settings-tab" class="tab-content-area d-none">
-      <div class="card shadow-sm p-4 max-w-md bg-white">
-        <h5 class="fw-bold mb-3 border-bottom pb-2 text-dark">Pengaturan Identitas Toko</h5>
+      <div class="card shadow-sm p-4 bg-white" style="max-width: 650px; margin: 0 auto;">
+        <h5 class="fw-bold mb-3 border-bottom pb-2 text-dark">⚙️ Pengaturan Identitas Toko, Printer & Footer Struk</h5>
         <form onsubmit="submitSettings(event)">
-          <div class="mb-3"><label class="form-label fw-semibold">Nama Toko</label><input type="text" id="setShopName" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label fw-semibold">Alamat Toko</label><input type="text" id="setAddress" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label fw-semibold">No. Telepon</label><input type="text" id="setPhone" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label fw-semibold">Link Logo Toko (URL)</label><input type="url" id="setLogoUrl" class="form-control" placeholder="https://..."></div>
-          <button type="submit" class="btn btn-primary w-100 fw-bold">Simpan Perubahan Toko</button>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Nama Toko</label>
+              <input type="text" id="setShopName" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">No. Telepon / WhatsApp</label>
+              <input type="text" id="setPhone" class="form-control" required>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Alamat Toko</label>
+            <input type="text" id="setAddress" class="form-control" required>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-7">
+              <label class="form-label fw-semibold">Link Logo Toko (URL)</label>
+              <input type="url" id="setLogoUrl" class="form-control" placeholder="https://...">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Ukuran Kertas Printer Thermal</label>
+              <select id="setPrinterWidth" class="form-select fw-bold">
+                <option value="80mm">80mm (Standar Lebar)</option>
+                <option value="58mm">58mm (Kecil / Mini)</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Footer Struk (Info Rekening & Catatan Bawah)</label>
+            <textarea id="setReceiptFooter" class="form-control" rows="5" placeholder="Masukkan nomor rekening bank, nama pemilik rekening, dan catatan penutup struk (1 baris per item)..."></textarea>
+            <div class="form-text">Setiap baris baru akan tampil terpusat di bagian bawah struk cetak.</div>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-bold py-2">💾 Simpan Pengaturan Toko</button>
         </form>
       </div>
     </div>
@@ -371,12 +391,13 @@
         <form onsubmit="saveUserForm(event)">
           <input type="hidden" id="uId">
           <div class="mb-3"><label class="form-label">Username</label><input type="text" id="uName" class="form-control" required></div>
-          <div class="mb-3"><label class="form-label">Password</label><input type="password" id="uPass" class="form-control" required></div>
+          <div class="mb-3"><label class="form-label">Password <small class="text-muted" id="uPassHint">(Wajib diisi untuk user baru)</small></label><input type="password" id="uPass" class="form-control"></div>
           <div class="mb-3">
             <label class="form-label">Role Akses</label>
             <select id="uRole" class="form-select">
-              <option value="owner">Owner (Akses Penuh)</option>
-              <option value="supervisor">Supervisor</option>
+              <option value="admin">Admin (Tertinggi - Kelola Akun & Semua Akses)</option>
+              <option value="owner">Owner (Operasional, Laporan & Master Produk/Pelanggan)</option>
+              <option value="supervisor">Supervisor / SPV (Operasional & Edit/Hapus Pengeluaran/Nota)</option>
               <option value="kasir">Kasir</option>
               <option value="operator">Operator Produksi</option>
             </select>
@@ -456,6 +477,5 @@
 <div id="pdfKasReportArea" style="display:none;"></div>
 
 <script src="app.js"></script>
-
 </body>
 </html>

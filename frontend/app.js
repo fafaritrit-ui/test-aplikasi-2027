@@ -1,12 +1,34 @@
 const API_BASE = "https://test-aplikasi-2027.fafaritrit.workers.dev/api";
 
+const DEFAULT_RECEIPT_FOOTER = `BNI : 4030560332
+Mandiri : 1780002169163
+a/n CV. MULTIMEDIA TRIWIRA PROMOSINDO
+Proses Order Setelah Pembayaran
+Terima Kasih Atas Kunjungan Anda`;
+
 let masterProducts = []; 
 let masterCustomers = [];
 let masterCategories = [];
 let currentItemsCount = 0;
-let shopInfo = { shopName: "TEST APLIKASI 2027", address: "Gresik", phone: "-", logoUrl: "" };
+let shopInfo = {
+  shopName: "TEST APLIKASI 2027",
+  address: "Gresik",
+  phone: "-",
+  logoUrl: "",
+  printerWidth: "80mm",
+  receiptFooter: DEFAULT_RECEIPT_FOOTER
+};
 let cachedReportData = { orders: [], expenses: [], cashFlowList: [], rawOrderDetails: [] };
 let selectedOrderForEdit = null;
+
+function canManageExpensesAndNotes(role) {
+  const r = (role || '').toLowerCase();
+  return r === 'admin' || r === 'owner' || r === 'supervisor' || r === 'spv';
+}
+
+function isAdminRole(role) {
+  return (role || '').toLowerCase() === 'admin';
+}
 
 function showLoading(msg = "Memproses Data...") {
   const txt = document.getElementById('loadingText');
@@ -32,7 +54,9 @@ function renderAppView() {
     return;
   }
 
-  if (currentUser.role === 'operator') {
+  const role = (currentUser.role || '').toLowerCase();
+
+  if (role === 'operator') {
     document.getElementById('view-produksi').classList.remove('d-none');
     document.getElementById('operatorNameText').innerText = "Operator: " + currentUser.username;
     loadProductionData();
@@ -40,13 +64,22 @@ function renderAppView() {
   }
 
   document.getElementById('view-main').classList.remove('d-none');
-  document.getElementById('btnLogoutNav').innerText = `Keluar (${currentUser.username})`;
+  document.getElementById('btnLogoutNav').innerText = `Keluar (${currentUser.username} - ${currentUser.role})`;
 
-  if (currentUser.role === 'kasir') {
-    const navMaster = document.querySelector('a[onclick*="master-tab"]');
-    const navSettings = document.querySelector('a[onclick*="settings-tab"]');
-    if (navMaster && navMaster.parentElement) navMaster.parentElement.classList.add('d-none');
-    if (navSettings && navSettings.parentElement) navSettings.parentElement.classList.add('d-none');
+  const navMaster = document.getElementById('navItemMaster');
+  const navSettings = document.getElementById('navItemSettings');
+  const subNavUser = document.getElementById('subNavUserItem');
+
+  if (navMaster) navMaster.classList.remove('d-none');
+  if (navSettings) navSettings.classList.remove('d-none');
+  if (subNavUser) subNavUser.classList.remove('d-none');
+
+  if (role === 'kasir') {
+    if (navMaster) navMaster.classList.add('d-none');
+    if (navSettings) navSettings.classList.add('d-none');
+  } else if (!isAdminRole(role)) {
+    // Hanya admin yang dapat mengelola akun user/karyawan; owner & supervisor tidak melihat tab Master Karyawan
+    if (subNavUser) subNavUser.classList.add('d-none');
   }
 
   const dInput = document.getElementById('orderDate');
@@ -55,8 +88,8 @@ function renderAppView() {
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   const isoString = now.toISOString().slice(0, 16);
   
-  if(dInput) dInput.value = isoString;
-  if(expInput) expInput.value = isoString;
+  if (dInput) dInput.value = isoString;
+  if (expInput) expInput.value = isoString;
 
   loadMasterDataAwal();
   loadReport();
@@ -64,15 +97,37 @@ function renderAppView() {
   fetch(`${API_BASE}/getShopSettings`)
     .then(res => res.json())
     .then(settings => {
-      if(settings && settings.shopName) {
-        shopInfo = settings;
-        if(document.getElementById('setShopName')) document.getElementById('setShopName').value = shopInfo.shopName || '';
-        if(document.getElementById('setAddress')) document.getElementById('setAddress').value = shopInfo.address || '';
-        if(document.getElementById('setPhone')) document.getElementById('setPhone').value = shopInfo.phone || '';
-        if(document.getElementById('setLogoUrl')) document.getElementById('setLogoUrl').value = shopInfo.logoUrl || '';
+      if (settings && settings.shopName) {
+        shopInfo = {
+          shopName: settings.shopName || "TEST APLIKASI 2027",
+          address: settings.address || "Gresik",
+          phone: settings.phone || "-",
+          logoUrl: settings.logoUrl || "",
+          printerWidth: settings.printerWidth || "80mm",
+          receiptFooter: settings.receiptFooter !== undefined ? settings.receiptFooter : DEFAULT_RECEIPT_FOOTER
+        };
+        if (document.getElementById('navBrandTitle')) document.getElementById('navBrandTitle').innerText = shopInfo.shopName;
+        if (document.getElementById('setShopName')) document.getElementById('setShopName').value = shopInfo.shopName || '';
+        if (document.getElementById('setAddress')) document.getElementById('setAddress').value = shopInfo.address || '';
+        if (document.getElementById('setPhone')) document.getElementById('setPhone').value = shopInfo.phone || '';
+        if (document.getElementById('setLogoUrl')) document.getElementById('setLogoUrl').value = shopInfo.logoUrl || '';
+        if (document.getElementById('setPrinterWidth')) document.getElementById('setPrinterWidth').value = shopInfo.printerWidth || '80mm';
+        if (document.getElementById('setReceiptFooter')) document.getElementById('setReceiptFooter').value = shopInfo.receiptFooter || '';
+        applyPrinterWidthUI(shopInfo.printerWidth);
       }
       updateTotalCalculations();
     }).catch(err => console.error("Error shop settings:", err));
+}
+
+function applyPrinterWidthUI(width) {
+  const is58 = width === '58mm';
+  const badge = document.getElementById('badgePrinterSize');
+  const preview = document.getElementById('liveReceiptView');
+  if (badge) badge.innerText = is58 ? '58mm' : '80mm';
+  if (preview) {
+    if (is58) preview.classList.add('preview-58mm');
+    else preview.classList.remove('preview-58mm');
+  }
 }
 
 window.onload = function() {
@@ -126,7 +181,7 @@ function loadMasterDataAwal() {
   fetch(`${API_BASE}/getMasterData`)
     .then(res => res.json())
     .then(res => {
-      if(res) {
+      if (res) {
         masterProducts = res.products || [];
         masterCustomers = res.customers || [];
         masterCategories = res.categories || ['Outdoor', 'Indoor', 'Merchandise', 'A3+', 'Custom', 'Paket', 'Jasa', 'Lain lain'];
@@ -168,23 +223,27 @@ function switchTab(tabId, element) {
 }
 
 function switchSubMaster(subId) {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (subId === 'sub-user' && !isAdminRole(currentUser.role)) {
+    return alert("Akses Ditolak! Hanya role Admin yang dapat mengelola akun user.");
+  }
   document.querySelectorAll('.sub-master-content').forEach(s => s.classList.add('d-none'));
   document.querySelectorAll('.sub-nav .nav-link').forEach(n => n.classList.remove('active'));
   document.getElementById(subId).classList.remove('d-none');
-  if(subId === 'sub-produk') document.getElementById('btn-sub-prod').classList.add('active');
-  if(subId === 'sub-user') document.getElementById('btn-sub-user').classList.add('active');
-  if(subId === 'sub-pelanggan') document.getElementById('btn-sub-cust').classList.add('active');
+  if (subId === 'sub-produk') document.getElementById('btn-sub-prod').classList.add('active');
+  if (subId === 'sub-user') document.getElementById('btn-sub-user').classList.add('active');
+  if (subId === 'sub-pelanggan') document.getElementById('btn-sub-cust').classList.add('active');
 }
 
 function switchSubLaporan(subId) {
   document.querySelectorAll('.sub-laporan-content').forEach(s => s.classList.add('d-none'));
   document.querySelectorAll('#laporan-tab .sub-nav .nav-link').forEach(n => n.classList.remove('active'));
   document.getElementById(subId).classList.remove('d-none');
-  if(subId === 'sub-rep-omset') document.getElementById('btn-sub-rep-omset').classList.add('active');
-  if(subId === 'sub-rep-kas') document.getElementById('btn-sub-rep-kas').classList.add('active');
-  if(subId === 'sub-rep-tx') { document.getElementById('btn-sub-rep-tx').classList.add('active'); renderFilteredTransactionsTab(); }
-  if(subId === 'sub-rep-prod') { document.getElementById('btn-sub-rep-prod').classList.add('active'); renderProductSalesReportTab(); }
-  if(subId === 'sub-rep-monthly') { document.getElementById('btn-sub-rep-monthly').classList.add('active'); renderMonthlyDailyReportTab(); }
+  if (subId === 'sub-rep-omset') document.getElementById('btn-sub-rep-omset').classList.add('active');
+  if (subId === 'sub-rep-kas') document.getElementById('btn-sub-rep-kas').classList.add('active');
+  if (subId === 'sub-rep-tx') { document.getElementById('btn-sub-rep-tx').classList.add('active'); renderFilteredTransactionsTab(); }
+  if (subId === 'sub-rep-prod') { document.getElementById('btn-sub-rep-prod').classList.add('active'); renderProductSalesReportTab(); }
+  if (subId === 'sub-rep-monthly') { document.getElementById('btn-sub-rep-monthly').classList.add('active'); renderMonthlyDailyReportTab(); }
 }
 
 function addItemRow() {
@@ -284,7 +343,6 @@ function calculateCosts() {
 
     subtotalAll += subTotal;
 
-    // FIX DI SINI: Menyertakan 'desc', 'qty', 'panjang', 'lebar', dan 'price' agar Worker bisa menyimpan dengan lancar!
     itemsData.push({ 
       name: itemTitle, 
       category: itemCategory, 
@@ -313,12 +371,12 @@ function updateTotalCalculations() {
   const { subtotalAll, discount, roundAmount, grandTotal, itemsData } = calculateCosts();
   if (document.getElementById('textTotalCost')) document.getElementById('textTotalCost').innerText = "Rp " + grandTotal.toLocaleString('id-ID');
   
-  build58mmReceipt(
+  buildReceiptHtml(
     subtotalAll, discount, grandTotal, itemsData, 
     (document.getElementById('customerName') ? document.getElementById('customerName').value : '') || 'Pelanggan', 
     (document.getElementById('paymentMethod') ? document.getElementById('paymentMethod').value : 'Cash'), 
     parseFloat(document.getElementById('paidAmount') ? document.getElementById('paidAmount').value : 0) || 0, 
-    "STRUK-58MM", new Date().toLocaleDateString('id-ID'), roundAmount
+    "P-PREVIEW", new Date().toLocaleDateString('id-ID'), roundAmount
   );
   
   hitungKembalian();
@@ -331,106 +389,138 @@ function hitungKembalian() {
   if (document.getElementById('textChange')) document.getElementById('textChange').innerText = diff >= 0 ? "Kembalian: Rp " + diff.toLocaleString('id-ID') : "Sisa DP: Rp " + Math.abs(diff).toLocaleString('id-ID');
 }
 
-function build58mmReceipt(subtotal, discount, total, items, cName, pMethod, paid, notaId, dateStr, roundAmount = 0) {
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid, notaId, dateStr, roundAmount = 0) {
+  const is58 = (shopInfo.printerWidth || '80mm') === '58mm';
+  const titleSize = is58 ? '16px' : '21px';
+  const addrSize = is58 ? '13px' : '19px';
+  const metaSize = is58 ? '12px' : '16px';
+  const itemSize = is58 ? '12px' : '16px';
+  const subItemSize = is58 ? '11px' : '14px';
+  const itemMaxW = is58 ? '26mm' : '38mm';
+  const totalSize = is58 ? '13px' : '17px';
+  const footerSize = is58 ? '11.5px' : '16px';
+
   let rowsHtml = '';
   items.forEach(i => {
     if (i.name.toUpperCase().includes('PEMBULATAN')) return;
     let fileTampil = (i.fileName && i.fileName !== '-') ? i.fileName : i.desc;
     rowsHtml += `
-      <div style="display:flex; justify-content:space-between; font-weight:700; font-size:16px; color:#000; margin-top:3px;">
-        <span style="word-break: break-word; max-width: 30mm; text-align: left;">${i.name}</span>
+      <div style="display:flex; justify-content:space-between; font-weight:700; font-size:${itemSize}; color:#000; margin-top:3px;">
+        <span style="word-break: break-word; max-width: ${itemMaxW}; text-align: left;">${i.name}</span>
         <span style="white-space: nowrap; text-align: right;">Rp ${(i.subTotal || 0).toLocaleString('id-ID')}</span>
       </div>
-      <div style="font-size:14px; font-weight:500; color:#000; margin-bottom:2px; text-align: left;">↳ ${fileTampil}</div>
+      <div style="font-size:${subItemSize}; font-weight:500; color:#000; margin-bottom:2px; text-align: left;">↳ ${fileTampil}</div>
     `;
   });
 
   const change = paid - total;
-  let discountHtml = discount > 0 ? `<div style="display:flex; justify-content:space-between; font-size:9px; color:#000;"><span>DISKON:</span><span>- Rp ${discount.toLocaleString('id-ID')}</span></div>` : '';
-  let roundingHtml = roundAmount !== 0 ? `<div style="display:flex; justify-content:space-between; font-size:9px; color:#000;"><span>PEMBULATAN:</span><span>${roundAmount > 0 ? '+':'-'} Rp ${Math.abs(roundAmount).toLocaleString('id-ID')}</span></div>` : '';
+  let discountHtml = discount > 0 ? `<div style="display:flex; justify-content:space-between; font-size:${subItemSize}; color:#000;"><span>DISKON:</span><span>- Rp ${discount.toLocaleString('id-ID')}</span></div>` : '';
+  let roundingHtml = roundAmount !== 0 ? `<div style="display:flex; justify-content:space-between; font-size:${subItemSize}; color:#000;"><span>PEMBULATAN:</span><span>${roundAmount > 0 ? '+':'-'} Rp ${Math.abs(roundAmount).toLocaleString('id-ID')}</span></div>` : '';
   const lineDivider = `<div style="border-bottom: 1px dashed #000; margin: 3px 0;"></div>`;
 
   let logoHtml = shopInfo.logoUrl ? `<img src="${shopInfo.logoUrl}" class="receipt-logo" alt="Logo">` : '';
 
-    const sisaBayar = total - paid;
+  const sisaBayar = total - paid;
   const isLunas = sisaBayar <= 0;
   const wmText = isLunas ? 'LUNAS' : 'BELUM LUNAS';
   const wmClass = isLunas ? 'lunas' : 'belum';
-  const wmHtml = `<div class="receipt-watermark ${wmClass}">${wmText}</div>`;
+  const wmHtml = `<div class="receipt-watermark ${wmClass}" style="${is58 ? 'font-size:17px;' : ''}">${wmText}</div>`;
+
+  const footerRaw = (shopInfo.receiptFooter !== undefined && shopInfo.receiptFooter !== null) ? shopInfo.receiptFooter : DEFAULT_RECEIPT_FOOTER;
+  const footerLines = String(footerRaw).split('\n').filter(line => line.trim() !== '');
+  const footerHtml = footerLines.map(line => `<div>${escapeHtml(line)}</div>`).join('');
 
   const structure = `
     <div class="receipt-wrap" style="width: 100%; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #000; padding: 0;">
-        <div style="text-align:center;">
-          ${logoHtml}
-          <div class="receipt-title" style="font-weight:900; font-size:21px; text-transform: uppercase; color:#000;">${shopInfo.shopName}</div>
-          <div style="font-size:19px; line-height: 1.2; color:#000; margin-top:1px;">${shopInfo.address}</div>
-          <div style="font-size:19px; color:#000;">Telp: ${shopInfo.phone}</div>
+      <div style="text-align:center;">
+        ${logoHtml}
+        <div class="receipt-title" style="font-weight:900; font-size:${titleSize}; text-transform: uppercase; color:#000;">${shopInfo.shopName}</div>
+        <div style="font-size:${addrSize}; line-height: 1.2; color:#000; margin-top:1px;">${shopInfo.address}</div>
+        <div style="font-size:${addrSize}; color:#000;">Telp: ${shopInfo.phone}</div>
+      </div>
+      
+      ${lineDivider}
+      
+      <div style="font-size:${metaSize}; color:#000; line-height: 1.3;">
+        <div style="display:flex; justify-content:space-between;">
+          <span>Tanggal:</span>
+          <span>${dateStr}</span>
         </div>
-        
-        ${lineDivider}
-        
-        <div style="font-size:16px; color:#000; line-height: 1.3;">
-          <div style="display:flex; justify-content:space-between;">
-            <span>Tanggal:</span>
-            <span>${dateStr}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; word-break: break-all;">
-            <span>No. Nota/Pesan:</span>
-            <span style="font-weight:700;">${notaId}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between;">
-            <span>Pelanggan:</span>
-            <span style="font-weight:700;">${cName}</span>
-          </div>
+        <div style="display:flex; justify-content:space-between; word-break: break-all;">
+          <span>No. Nota/Pesan:</span>
+          <span style="font-weight:700;">${notaId}</span>
         </div>
-        
-        ${lineDivider}
-        
-                <div class="receipt-items-wrap">
-          ${wmHtml}
-          ${rowsHtml}
-        </div>
-        
-        ${lineDivider}
-        
-        ${discountHtml}
-        ${roundingHtml}
-        
-        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:17px; color:#000; margin-top:1px;">
-          <span>TOTAL:</span>
-          <span>Rp ${total.toLocaleString('id-ID')}</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:16px; color:#000;">
-          <span>BAYAR (${pMethod}):</span>
-          <span>Rp ${paid.toLocaleString('id-ID')}</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:16px; color:#000;">
-          <span>${change >= 0 ? 'KEMBALI:' : 'SISA:'}</span>
-          <span>Rp ${Math.abs(change).toLocaleString('id-ID')}</span>
-        </div>
-
-        ${lineDivider}
-        
-        <div style="text-align:center; font-size:16px; margin-top:3px; margin-bottom: 4px; color:#000;">
-          <div>BNI : 4030560332</div>
-        <div>Mandiri : 1780002169163</div>
-          <div>a/n CV. MULTIMEDIA TRIWIRA PROMOSINDO</div>
-          <div>Proses Order Setelah Pembayaran</div>
-          <div>Terima Kasih Atas Kunjungan Anda</div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>Pelanggan:</span>
+          <span style="font-weight:700;">${cName}</span>
         </div>
       </div>
+      
+      ${lineDivider}
+      
+      <div class="receipt-items-wrap">
+        ${wmHtml}
+        ${rowsHtml}
+      </div>
+      
+      ${lineDivider}
+      
+      ${discountHtml}
+      ${roundingHtml}
+      
+      <div style="display:flex; justify-content:space-between; font-weight:700; font-size:${totalSize}; color:#000; margin-top:1px;">
+        <span>TOTAL:</span>
+        <span>Rp ${total.toLocaleString('id-ID')}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:${metaSize}; color:#000;">
+        <span>BAYAR (${pMethod}):</span>
+        <span>Rp ${paid.toLocaleString('id-ID')}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-weight:700; font-size:${metaSize}; color:#000;">
+        <span>${change >= 0 ? 'KEMBALI:' : 'SISA:'}</span>
+        <span>Rp ${Math.abs(change).toLocaleString('id-ID')}</span>
+      </div>
+
+      ${lineDivider}
+      
+      <div style="text-align:center; font-size:${footerSize}; margin-top:3px; margin-bottom: 4px; color:#000;">
+        ${footerHtml}
+      </div>
+    </div>
   `;
 
   if (document.getElementById('liveReceiptView')) document.getElementById('liveReceiptView').innerHTML = structure;
   if (document.getElementById('thermalReceiptArea')) document.getElementById('thermalReceiptArea').innerHTML = structure;
 }
 
+function triggerThermalPrint() {
+  const is58 = (shopInfo.printerWidth || '80mm') === '58mm';
+  document.body.classList.remove('print-mode-pdf');
+  document.body.classList.add('print-mode-thermal');
+  if (is58) document.body.classList.add('paper-58mm');
+  else document.body.classList.remove('paper-58mm');
+
+  setTimeout(() => {
+    window.print();
+    document.body.classList.remove('print-mode-thermal');
+    document.body.classList.remove('paper-58mm');
+  }, 150);
+}
+
 function prosesTransaksi(harusCetak) {
   const cName = document.getElementById('customerName').value;
-  if(!cName) return alert("Nama Pemesan wajib diisi!");
+  if (!cName) return alert("Nama Pemesan wajib diisi!");
   
   const { subtotalAll, grandTotal, itemsData, discount, roundAmount } = calculateCosts();
-  if(itemsData.length === 0) return alert("Pilih minimal 1 item produk!");
+  if (itemsData.length === 0) return alert("Pilih minimal 1 item produk!");
   
   const paid = parseFloat(document.getElementById('paidAmount').value) || 0;
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
@@ -463,14 +553,9 @@ function prosesTransaksi(harusCetak) {
   .then(() => {
     hideLoading();
     if (harusCetak) {
-      build58mmReceipt(subtotalAll, discount, grandTotal, itemsData, cName, sendData.paymentMethod, paid, sendData.id, finalDateStr, roundAmount);
-      document.body.classList.remove('print-mode-pdf');
-      document.body.classList.add('print-mode-thermal');
-      setTimeout(() => {
-        window.print();
-        document.body.classList.remove('print-mode-thermal');
-        resetFormAwal();
-      }, 150);
+      buildReceiptHtml(subtotalAll, discount, grandTotal, itemsData, cName, sendData.paymentMethod, paid, sendData.id, finalDateStr, roundAmount);
+      triggerThermalPrint();
+      setTimeout(() => resetFormAwal(), 300);
     } else {
       resetFormAwal();
     }
@@ -486,7 +571,7 @@ function resetFormAwal() {
   alert("Transaksi Sukses Tercatat!");
 }
 
-/* FUNGSI PRODUKSI OPERATOR (FIXED) */
+/* FUNGSI PRODUKSI OPERATOR */
 function loadProductionData() {
   showLoading("Memuat Antrean Produksi...");
   fetch(`${API_BASE}/getReportData`)
@@ -555,7 +640,7 @@ function loadReport() {
     .then(res => res.json())
     .then(rep => {
       hideLoading();
-      if(rep && !rep.error) {
+      if (rep && !rep.error) {
         cachedReportData = rep;
         populateKasirFilterDropdown();
         populateCategoryFilterDropdown();
@@ -575,11 +660,11 @@ function loadReport() {
 
 function populateKasirFilterDropdown() {
   const kasirSet = new Set();
-  (cachedReportData.orders || []).forEach(o => { if(o.kasir) kasirSet.add(o.kasir); });
+  (cachedReportData.orders || []).forEach(o => { if (o.kasir) kasirSet.add(o.kasir); });
   let options = '<option value="">Semua Kasir</option>';
   kasirSet.forEach(k => { options += `<option value="${k}">${k}</option>`; });
   const el = document.getElementById('filterKasirSelect');
-  if(el) el.innerHTML = options;
+  if (el) el.innerHTML = options;
 }
 
 function applyFilters() {
@@ -591,7 +676,7 @@ function applyFilters() {
   const selectedStatus = document.getElementById('filterStatusSelect') ? document.getElementById('filterStatusSelect').value : '';
 
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-  const isOwnerOrSpv = (currentUser.role === 'owner' || currentUser.role === 'supervisor');
+  const canDeleteNota = canManageExpensesAndNotes(currentUser.role);
 
   let orderRows = '';
   let filteredTotalOmset = 0;
@@ -640,7 +725,7 @@ function applyFilters() {
       ? '<span class="badge bg-success">Lunas</span>' 
       : `<span class="badge bg-danger">DP: Rp ${pd.toLocaleString('id-ID')} | Sisa: Rp ${sisaHutang.toLocaleString('id-ID')}</span>`;
     
-    let btnHapusHtml = isOwnerOrSpv ? `<button class="btn btn-sm btn-outline-danger py-0" onclick="hapusNota('${o.id}')">Hapus</button>` : '';
+    let btnHapusHtml = canDeleteNota ? `<button class="btn btn-sm btn-outline-danger py-0" onclick="hapusNota('${o.id}')">Hapus</button>` : '';
 
     orderRows += `
       <tr>
@@ -659,9 +744,9 @@ function applyFilters() {
       </tr>`;
   });
   
-  if(document.getElementById('reportTableBody')) document.getElementById('reportTableBody').innerHTML = orderRows || '<tr><td colspan="7" class="text-center text-muted">Tidak ada data terfilter</td></tr>';
-  if(document.getElementById('repSales')) document.getElementById('repSales').innerText = "Rp " + filteredTotalOmset.toLocaleString('id-ID');
-  if(document.getElementById('repPiutang')) document.getElementById('repPiutang').innerText = "Rp " + filteredTotalPiutang.toLocaleString('id-ID');
+  if (document.getElementById('reportTableBody')) document.getElementById('reportTableBody').innerHTML = orderRows || '<tr><td colspan="7" class="text-center text-muted">Tidak ada data terfilter</td></tr>';
+  if (document.getElementById('repSales')) document.getElementById('repSales').innerText = "Rp " + filteredTotalOmset.toLocaleString('id-ID');
+  if (document.getElementById('repPiutang')) document.getElementById('repPiutang').innerText = "Rp " + filteredTotalPiutang.toLocaleString('id-ID');
 
   const filteredExpenses = (cachedReportData.expenses || []).filter(e => {
     const eDateOnly = e.date ? String(e.date).substring(0, 10) : '';
@@ -669,7 +754,7 @@ function applyFilters() {
   });
 
   filteredExpenses.forEach(e => { filteredTotalExpense += parseFloat(e.cost) || 0; });
-  if(document.getElementById('repFilterExpense')) document.getElementById('repFilterExpense').innerText = "Rp " + filteredTotalExpense.toLocaleString('id-ID');
+  if (document.getElementById('repFilterExpense')) document.getElementById('repFilterExpense').innerText = "Rp " + filteredTotalExpense.toLocaleString('id-ID');
 
   const kasStart = document.getElementById('kasStartDate') ? document.getElementById('kasStartDate').value : '';
   const kasEnd = document.getElementById('kasEndDate') ? document.getElementById('kasEndDate').value : '';
@@ -701,15 +786,15 @@ function applyFilters() {
     }
   });
 
-  if(document.getElementById('repCashIn')) document.getElementById('repCashIn').innerText = "Rp " + totalFilteredCashIn.toLocaleString('id-ID');
-  if(document.getElementById('repExpenses')) document.getElementById('repExpenses').innerText = "Rp " + totalFilteredExpenses.toLocaleString('id-ID');
-  if(document.getElementById('repCashBalance')) document.getElementById('repCashBalance').innerText = "Rp " + (totalFilteredCashIn - totalFilteredExpenses).toLocaleString('id-ID');
+  if (document.getElementById('repCashIn')) document.getElementById('repCashIn').innerText = "Rp " + totalFilteredCashIn.toLocaleString('id-ID');
+  if (document.getElementById('repExpenses')) document.getElementById('repExpenses').innerText = "Rp " + totalFilteredExpenses.toLocaleString('id-ID');
+  if (document.getElementById('repCashBalance')) document.getElementById('repCashBalance').innerText = "Rp " + (totalFilteredCashIn - totalFilteredExpenses).toLocaleString('id-ID');
   
-  if(document.getElementById('repKasCash')) document.getElementById('repKasCash').innerText = "Rp " + kasCash.toLocaleString('id-ID');
-  if(document.getElementById('repKasTransfer')) document.getElementById('repKasTransfer').innerText = "Rp " + kasTransfer.toLocaleString('id-ID');
-  if(document.getElementById('repKasQRIS')) document.getElementById('repKasQRIS').innerText = "Rp " + kasQRIS.toLocaleString('id-ID');
+  if (document.getElementById('repKasCash')) document.getElementById('repKasCash').innerText = "Rp " + kasCash.toLocaleString('id-ID');
+  if (document.getElementById('repKasTransfer')) document.getElementById('repKasTransfer').innerText = "Rp " + kasTransfer.toLocaleString('id-ID');
+  if (document.getElementById('repKasQRIS')) document.getElementById('repKasQRIS').innerText = "Rp " + kasQRIS.toLocaleString('id-ID');
 
-  if(document.getElementById('cashFlowTableBody')) document.getElementById('cashFlowTableBody').innerHTML = cfRows || '<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada jurnal arus kas.</td></tr>';
+  if (document.getElementById('cashFlowTableBody')) document.getElementById('cashFlowTableBody').innerHTML = cfRows || '<tr><td colspan="5" class="text-center text-muted py-3">Tidak ada jurnal arus kas.</td></tr>';
   renderExpenseList();
 }
 
@@ -812,8 +897,8 @@ function simpanPelunasanDpApp(e) {
 
 function hapusNota(id) {
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-  if (currentUser.role !== 'owner' && currentUser.role !== 'supervisor') {
-    return alert("Akses Ditolak! Anda tidak memiliki akses untuk menghapus.");
+  if (!canManageExpensesAndNotes(currentUser.role)) {
+    return alert("Akses Ditolak! Hanya Supervisor, Owner, atau Admin yang dapat menghapus nota.");
   }
 
   if (confirm(`Hapus transaksi nota ${id}? Data di database D1 akan terhapus.`)) {
@@ -833,26 +918,28 @@ function hapusNota(id) {
 }
 
 function renderExpenseList() {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
   const tbody = document.getElementById('expenseTableBody');
   const thAksi = document.getElementById('thExpAksi');
   if (!tbody) return;
 
-  const isOwnerOrSpv = (currentUser.role === 'owner' || currentUser.role === 'supervisor');
+  const canEditExp = canManageExpensesAndNotes(currentUser.role);
   if (thAksi) {
-    if (isOwnerOrSpv) thAksi.classList.remove('d-none');
+    if (canEditExp) thAksi.classList.remove('d-none');
     else thAksi.classList.add('d-none');
   }
 
   const expenses = cachedReportData.expenses || [];
   if (expenses.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${isOwnerOrSpv ? 4 : 3}" class="text-center text-muted py-3">Belum ada data pengeluaran.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${canEditExp ? 4 : 3}" class="text-center text-muted py-3">Belum ada data pengeluaran.</td></tr>`;
     return;
   }
 
   let rows = '';
   expenses.forEach(exp => {
     const costVal = parseFloat(exp.cost) || 0;
-    const aksiTd = isOwnerOrSpv ? `
+    const descText = exp.description || exp.desc || '-';
+    const aksiTd = canEditExp ? `
       <td>
         <button class="btn btn-sm btn-outline-warning py-0 me-1" onclick="editPengeluaran('${exp.id}')">Edit</button>
         <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusPengeluaran('${exp.id}')">Hapus</button>
@@ -860,7 +947,7 @@ function renderExpenseList() {
     rows += `
       <tr>
         <td>${exp.date || '-'}</td>
-        <td><strong>${exp.desc || '-'}</strong></td>
+        <td><strong>${escapeHtml(descText)}</strong></td>
         <td class="fw-bold text-danger">Rp ${costVal.toLocaleString('id-ID')}</td>
         ${aksiTd}
       </tr>`;
@@ -869,11 +956,15 @@ function renderExpenseList() {
 }
 
 function editPengeluaran(id) {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!canManageExpensesAndNotes(currentUser.role)) {
+    return alert("Hanya Supervisor, Owner, atau Admin yang dapat mengedit pengeluaran!");
+  }
   const exp = (cachedReportData.expenses || []).find(item => item.id === id);
   if (!exp) return alert("Data pengeluaran tidak ditemukan!");
 
   document.getElementById('expEditId').value = exp.id;
-  document.getElementById('expDesc').value = exp.desc || '';
+  document.getElementById('expDesc').value = exp.description || exp.desc || '';
   document.getElementById('expCost').value = parseFloat(exp.cost) || 0;
   if (exp.date) {
     const formatted = String(exp.date).replace(' ', 'T').substring(0, 16);
@@ -889,14 +980,18 @@ function batalEditPengeluaran() {
   document.getElementById('expEditId').value = '';
   document.getElementById('expDesc').value = '';
   document.getElementById('expCost').value = '';
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  if (document.getElementById('expDate')) document.getElementById('expDate').value = now.toISOString().slice(0, 16);
   document.getElementById('expFormTitle').innerText = "💸 Input Pengeluaran Kasir";
   document.getElementById('btnSubmitExp').innerText = "Simpan Pengeluaran";
   document.getElementById('btnCancelEditExp').classList.add('d-none');
 }
 
 function hapusPengeluaran(id) {
-  if (currentUser.role !== 'owner' && currentUser.role !== 'supervisor') {
-    return alert("Hanya Owner atau Supervisor yang dapat menghapus pengeluaran!");
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!canManageExpensesAndNotes(currentUser.role)) {
+    return alert("Hanya Supervisor, Owner, atau Admin yang dapat menghapus pengeluaran!");
   }
   if (confirm(`Hapus pengeluaran ${id}? Data di database D1 akan terhapus.`)) {
     showLoading("Menghapus Pengeluaran...");
@@ -917,6 +1012,11 @@ function hapusPengeluaran(id) {
 function submitPengeluaran(e) {
   e.preventDefault();
   const editId = document.getElementById('expEditId') ? document.getElementById('expEditId').value : '';
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (editId && !canManageExpensesAndNotes(currentUser.role)) {
+    return alert("Akses Ditolak! Hanya Supervisor ke atas yang dapat mengubah pengeluaran.");
+  }
+
   const descInput = document.getElementById('expDesc').value;
   const costInput = parseFloat(document.getElementById('expCost').value) || 0;
   const expDateInput = document.getElementById('expDate').value;
@@ -942,12 +1042,15 @@ function submitPengeluaran(e) {
 }
 
 function reloadMasterTabs() {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  const adminAccess = isAdminRole(currentUser.role);
+
   showLoading("Memuat Master Data...");
   fetch(`${API_BASE}/getMasterData`)
     .then(res => res.json())
     .then(res => {
       hideLoading();
-      if(!res) return;
+      if (!res) return;
       
       masterProducts = res.products || [];
       masterCustomers = res.customers || [];
@@ -972,20 +1075,23 @@ function reloadMasterTabs() {
       });
       document.getElementById('masterProductBody').innerHTML = pRows || '<tr><td colspan="7" class="text-center">Kosong</td></tr>';
       
-      let uRows = '';
-      (res.users || []).forEach(u => { 
-        uRows += `<tr>
-          <td>${u.id}</td>
-          <td><strong>${u.username}</strong></td>
-          <td>••••••</td>
-          <td><span class="badge bg-info text-dark">${u.role}</span></td>
-          <td>
-            <button class="btn btn-sm btn-warning py-0" onclick="editUser('${u.id}','${u.username}','','${u.role}')">Edit</button>
-            <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusUser('${u.id}')">Hapus</button>
-          </td>
-        </tr>`; 
-      });
-      document.getElementById('masterUserBody').innerHTML = uRows || '<tr><td colspan="5" class="text-center">Kosong</td></tr>';
+      if (adminAccess) {
+        let uRows = '';
+        (res.users || []).forEach(u => { 
+          let roleBadge = u.role === 'admin' ? 'bg-danger' : (u.role === 'owner' ? 'bg-primary' : 'bg-info text-dark');
+          uRows += `<tr>
+            <td>${u.id}</td>
+            <td><strong>${u.username}</strong></td>
+            <td>••••••</td>
+            <td><span class="badge ${roleBadge}">${u.role}</span></td>
+            <td>
+              <button class="btn btn-sm btn-warning py-0" onclick="editUser('${u.id}','${u.username}','','${u.role}')">Edit</button>
+              <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusUser('${u.id}')">Hapus</button>
+            </td>
+          </tr>`; 
+        });
+        document.getElementById('masterUserBody').innerHTML = uRows || '<tr><td colspan="5" class="text-center">Kosong</td></tr>';
+      }
 
       let cRows = '';
       masterCustomers.forEach(c => { 
@@ -1066,18 +1172,28 @@ function hapusProduct(id) {
 }
 
 function openUserModal() {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!isAdminRole(currentUser.role)) return alert("Akses Ditolak! Hanya Admin yang dapat menambah akun.");
+
   document.getElementById('uId').value = "USR-" + Date.now().toString().slice(-4);
   document.getElementById('uName').value = "";
   document.getElementById('uPass').value = "";
+  document.getElementById('uPass').required = true;
+  document.getElementById('uPassHint').innerText = "(Wajib diisi untuk user baru)";
   document.getElementById('uRole').value = "kasir";
   document.getElementById('lblModalUser').innerText = "Tambah Karyawan Baru";
   new bootstrap.Modal(document.getElementById('modalUser')).show();
 }
 
 function editUser(id, username, password, role) {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!isAdminRole(currentUser.role)) return alert("Akses Ditolak! Hanya Admin yang dapat mengedit akun.");
+
   document.getElementById('uId').value = id;
   document.getElementById('uName').value = username;
   document.getElementById('uPass').value = password;
+  document.getElementById('uPass').required = false;
+  document.getElementById('uPassHint').innerText = "(Kosongkan jika password tidak diubah)";
   document.getElementById('uRole').value = role;
   document.getElementById('lblModalUser').innerText = "Edit Karyawan";
   new bootstrap.Modal(document.getElementById('modalUser')).show();
@@ -1085,6 +1201,9 @@ function editUser(id, username, password, role) {
 
 function saveUserForm(e) {
   e.preventDefault();
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!isAdminRole(currentUser.role)) return alert("Akses Ditolak! Hanya Admin yang dapat menyimpan akun.");
+
   showLoading("Menyimpan User...");
   const data = {
     id: document.getElementById('uId').value,
@@ -1107,6 +1226,9 @@ function saveUserForm(e) {
 }
 
 function hapusUser(id) {
+  const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
+  if (!isAdminRole(currentUser.role)) return alert("Akses Ditolak! Hanya Admin yang dapat menghapus akun.");
+
   if (confirm("Hapus karyawan ini?")) {
     showLoading("Menghapus User...");
     fetch(`${API_BASE}/deleteUserData`, {
@@ -1179,7 +1301,9 @@ function submitSettings(e) {
     shopName: document.getElementById('setShopName').value, 
     address: document.getElementById('setAddress').value, 
     phone: document.getElementById('setPhone').value, 
-    logoUrl: document.getElementById('setLogoUrl').value 
+    logoUrl: document.getElementById('setLogoUrl').value,
+    printerWidth: document.getElementById('setPrinterWidth').value,
+    receiptFooter: document.getElementById('setReceiptFooter').value
   };
   showLoading("Menyimpan Pengaturan Toko...");
   fetch(`${API_BASE}/saveShopSettings`, {
@@ -1190,8 +1314,10 @@ function submitSettings(e) {
   .then(res => res.json())
   .then(() => {
     hideLoading();
+    shopInfo = { ...shopInfo, ...data };
+    applyPrinterWidthUI(shopInfo.printerWidth);
+    updateTotalCalculations();
     alert("Pengaturan Toko Berhasil Disimpan!"); 
-    location.reload(); 
   });
 }
 
@@ -1261,7 +1387,7 @@ function renderFilteredTransactionsTab() {
   });
 
   const bodyEl = document.getElementById('txReportTableBody');
-  if(bodyEl) bodyEl.innerHTML = rowsHtml || '<tr><td colspan="7" class="text-center text-muted py-4">Tidak ada data transaksi.</td></tr>';
+  if (bodyEl) bodyEl.innerHTML = rowsHtml || '<tr><td colspan="7" class="text-center text-muted py-4">Tidak ada data transaksi.</td></tr>';
 }
 
 function populateCategoryFilterDropdown() {
@@ -1396,7 +1522,7 @@ function resetMonthlyFilter() {
 
 function cetakUlangNota(id) {
   const o = (cachedReportData.orders || []).find(item => item.id === id);
-  if(!o) return alert("Data transaksi tidak ditemukan!");
+  if (!o) return alert("Data transaksi tidak ditemukan!");
   let itemsList = [];
   try { itemsList = typeof o.items === 'string' ? JSON.parse(o.items) : o.items; } catch(e) { itemsList = []; }
 
@@ -1406,13 +1532,8 @@ function cetakUlangNota(id) {
   let roundVal = parseFloat(o.roundAmount) || 0;
   let subtotalVal = totalVal + discountVal - roundVal;
 
-  build58mmReceipt(subtotalVal, discountVal, totalVal, itemsList, o.name, o.method, paidVal, o.id, o.date, roundVal);
-  document.body.classList.remove('print-mode-pdf');
-  document.body.classList.add('print-mode-thermal');
-  setTimeout(() => {
-    window.print();
-    document.body.classList.remove('print-mode-thermal');
-  }, 150);
+  buildReceiptHtml(subtotalVal, discountVal, totalVal, itemsList, o.name, o.method, paidVal, o.id, o.date, roundVal);
+  triggerThermalPrint();
 }
 
 function cetakLaporanOmsetPDF() {
@@ -1559,10 +1680,8 @@ function cetakLaporanKasPDF() {
   const cTransfer = elTransfer ? elTransfer.innerText : 'Rp 0';
   const cQris = elQris ? elQris.innerText : 'Rp 0';
 
-  // 1. Ambil Data Arus Kas dari cachedReportData.cashFlowList
   const cashFlowArr = (cachedReportData && cachedReportData.cashFlowList) ? cachedReportData.cashFlowList : [];
 
-  // 2. Hitung Total Cash Masuk & Keluar khusus yang terfilter tanggal
   let totalCashIn = 0;
   let totalCashOut = 0;
   let rowsKasHtml = '';
@@ -1576,7 +1695,6 @@ function cetakLaporanKasPDF() {
       let amountVal = parseFloat(cf.amount) || 0;
       let rincianOrderText = '';
 
-      // Hitung khusus Tunai / Cash
       const isCash = (cf.method === 'Cash' || cf.method === 'Tunai');
       if (cf.type === 'Masuk' && isCash) {
         totalCashIn += amountVal;
@@ -1626,11 +1744,9 @@ function cetakLaporanKasPDF() {
     }
   });
 
-  // 3. Hitung Bersih Uang Cash
   const totalSetorCash = totalCashIn - totalCashOut;
   const tanggalSetor = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-  // 4. Render HTML PDF Laporan
   const htmlPdf = `
     <div style="padding: 10px; font-family: Arial, sans-serif;">
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px;">
@@ -1672,7 +1788,6 @@ function cetakLaporanKasPDF() {
           </tr>
         </table>
 
-        <!-- KOTAK JUMLAH CASH DISETOR -->
         <div style="margin-top: 12px; padding: 10px; background-color: #e8f5e9; border: 2px dashed #2e7d32; border-radius: 6px; text-align: center;">
           <span style="font-size: 12px; font-weight: bold; color: #1b5e20;">
             💵 JUMLAH CASH DISETOR HARI INI (${tanggalSetor}):

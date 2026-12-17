@@ -1,5 +1,42 @@
 const API_BASE = "https://test-aplikasi-2027.fafaritrit.workers.dev/api";
 
+// ==================== SECURITY HELPERS (TAHAP 2 & 3) ====================
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function apiFetch(endpoint, options = {}) {
+  const token = localStorage.getItem('authToken') || '';
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {})
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers
+  });
+
+  if (res.status === 401 && endpoint !== '/checkLogin') {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('currentUser');
+  localStorage.removeItem('authToken');
+    alert('Sesi Anda telah berakhir. Silakan login kembali.');
+    if (typeof renderAppView === 'function') renderAppView();
+    throw new Error('Unauthorized');
+  }
+  return res;
+}
+
+
 const DEFAULT_RECEIPT_FOOTER = `BNI : 4030560332
 Mandiri : 1780002169163
 a/n CV. MULTIMEDIA TRIWIRA PROMOSINDO
@@ -94,7 +131,7 @@ function renderAppView() {
   loadMasterDataAwal();
   loadReport();
 
-  fetch(`${API_BASE}/getShopSettings`)
+  apiFetch('/getShopSettings')
     .then(res => res.json())
     .then(settings => {
       if (settings && settings.shopName) {
@@ -143,7 +180,7 @@ function handleLoginApp(e) {
   alertBox.classList.add('d-none');
   showLoading("Verifikasi Akun...");
 
-  fetch(`${API_BASE}/checkLogin`, {
+  apiFetch('/checkLogin', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: u, password: p })
@@ -153,6 +190,7 @@ function handleLoginApp(e) {
     hideLoading();
     if (res.success) {
       localStorage.setItem('currentUser', JSON.stringify(res.user));
+          if (res.token) localStorage.setItem('authToken', res.token);
       document.getElementById('loginUsername').value = '';
       document.getElementById('loginPassword').value = '';
       renderAppView();
@@ -178,7 +216,7 @@ function logoutApp() {
 }
 
 function loadMasterDataAwal() {
-  fetch(`${API_BASE}/getMasterData`)
+  apiFetch('/getMasterData')
     .then(res => res.json())
     .then(res => {
       if (res) {
@@ -544,7 +582,7 @@ function prosesTransaksi(harusCetak) {
   };
 
   showLoading("Menyimpan Transaksi...");
-  fetch(`${API_BASE}/saveOrderFromApp`, {
+  apiFetch('/saveOrderFromApp', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(sendData)
@@ -574,7 +612,7 @@ function resetFormAwal() {
 /* FUNGSI PRODUKSI OPERATOR */
 function loadProductionData() {
   showLoading("Memuat Antrean Produksi...");
-  fetch(`${API_BASE}/getReportData`)
+  apiFetch('/getReportData')
     .then(res => res.json())
     .then(rep => {
       hideLoading();
@@ -636,7 +674,7 @@ function loadReport() {
   setDefaultReportDates();
 
   showLoading("Memuat Laporan...");
-  fetch(`${API_BASE}/getReportData`)
+  apiFetch('/getReportData')
     .then(res => res.json())
     .then(rep => {
       hideLoading();
@@ -873,7 +911,7 @@ function simpanPelunasanDpApp(e) {
 
   showLoading("Menyimpan Pelunasan Kas...");
 
-  fetch(`${API_BASE}/updatePaymentStatusFromApp`, {
+  apiFetch('/updatePaymentStatusFromApp', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -903,7 +941,7 @@ function hapusNota(id) {
 
   if (confirm(`Hapus transaksi nota ${id}? Data di database D1 akan terhapus.`)) {
     showLoading("Menghapus Nota...");
-    fetch(`${API_BASE}/deleteOrderFromApp`, {
+    apiFetch('/deleteOrderFromApp', {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: id })
@@ -995,7 +1033,7 @@ function hapusPengeluaran(id) {
   }
   if (confirm(`Hapus pengeluaran ${id}? Data di database D1 akan terhapus.`)) {
     showLoading("Menghapus Pengeluaran...");
-    fetch(`${API_BASE}/deleteExpenseFromApp`, {
+    apiFetch('/deleteExpenseFromApp', {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id })
@@ -1027,7 +1065,7 @@ function submitPengeluaran(e) {
   const data = { id: editId || ("EXP-" + Date.now()), description: descInput, cost: costInput, createdAt: finalDateStr };
 
   showLoading(editId ? "Memperbarui Pengeluaran..." : "Menyimpan Pengeluaran...");
-  fetch(`${API_BASE}/saveExpenseFromApp`, {
+  apiFetch('/saveExpenseFromApp', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)
@@ -1046,7 +1084,7 @@ function reloadMasterTabs() {
   const adminAccess = isAdminRole(currentUser.role);
 
   showLoading("Memuat Master Data...");
-  fetch(`${API_BASE}/getMasterData`)
+  apiFetch('/getMasterData')
     .then(res => res.json())
     .then(res => {
       hideLoading();
@@ -1144,7 +1182,7 @@ function saveProductForm(e) {
     priceReseller: parseFloat(document.getElementById('pPriceReseller').value) || 0,
     calculationMethod: document.getElementById('pMethod').value
   };
-  fetch(`${API_BASE}/saveProductData`, {
+  apiFetch('/saveProductData', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)
@@ -1161,7 +1199,7 @@ function saveProductForm(e) {
 function hapusProduct(id) {
   if (confirm("Hapus produk ini?")) {
     showLoading("Menghapus Produk...");
-    fetch(`${API_BASE}/deleteProductData`, {
+    apiFetch('/deleteProductData', {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: id })
@@ -1211,7 +1249,7 @@ function saveUserForm(e) {
     password: document.getElementById('uPass').value,
     role: document.getElementById('uRole').value
   };
-  fetch(`${API_BASE}/saveUserData`, {
+  apiFetch('/saveUserData', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)
@@ -1231,7 +1269,7 @@ function hapusUser(id) {
 
   if (confirm("Hapus karyawan ini?")) {
     showLoading("Menghapus User...");
-    fetch(`${API_BASE}/deleteUserData`, {
+    apiFetch('/deleteUserData', {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: id })
@@ -1268,7 +1306,7 @@ function saveCustomerForm(e) {
     phone: document.getElementById('cPhone').value,
     type: document.getElementById('cType').value
   };
-  fetch(`${API_BASE}/saveCustomerData`, {
+  apiFetch('/saveCustomerData', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)
@@ -1285,7 +1323,7 @@ function saveCustomerForm(e) {
 function hapusCustomer(id) {
   if (confirm("Hapus pelanggan ini?")) {
     showLoading("Menghapus Pelanggan...");
-    fetch(`${API_BASE}/deleteCustomerData`, {
+    apiFetch('/deleteCustomerData', {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: id })
@@ -1306,7 +1344,7 @@ function submitSettings(e) {
     receiptFooter: document.getElementById('setReceiptFooter').value
   };
   showLoading("Menyimpan Pengaturan Toko...");
-  fetch(`${API_BASE}/saveShopSettings`, {
+  apiFetch('/saveShopSettings', {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data)

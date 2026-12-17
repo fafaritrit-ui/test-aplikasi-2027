@@ -1718,7 +1718,6 @@ function cetakLaporanKasPDF() {
   let totalCashIn = 0;
   let totalCashOut = 0;
   let rowsKasHtml = '';
-  const cfTransferQris = [];
 
   cashFlowArr.forEach(cf => {
     const cfDateOnly = cf.date ? String(cf.date).substring(0, 10) : '';
@@ -1728,20 +1727,6 @@ function cetakLaporanKasPDF() {
     if (matchStart && matchEnd) {
       let amountVal = parseFloat(cf.amount) || 0;
       let rincianOrderText = '';
-
-      // Kumpulkan pembayaran Transfer & QRIS untuk rekap cek mutasi bank
-      const metodeLower = String(cf.method || '').toLowerCase();
-      if (cf.type === 'Masuk' && (metodeLower.includes('transfer') || metodeLower.includes('qris'))) {
-        const mm = String(cf.desc || '').match(/^Order: (.*) \((P-[0-9]+)\) \[(.*)\]$/);
-        cfTransferQris.push({
-          date: cf.date,
-          customer: mm ? mm[1] : (cf.desc || '-'),
-          orderId: mm ? mm[2] : '-',
-          jenis: mm ? mm[3] : '-',
-          method: metodeLower.includes('qris') ? 'QRIS' : 'Transfer',
-          amount: amountVal
-        });
-      }
 
       const isCash = (cf.method === 'Cash' || cf.method === 'Tunai');
       if (cf.type === 'Masuk' && isCash) {
@@ -1793,54 +1778,6 @@ function cetakLaporanKasPDF() {
   });
 
   const totalSetorCash = totalCashIn - totalCashOut;
-
-  // ---- Rekap Transfer & QRIS (urut tanggal naik, memudahkan cek mutasi bank) ----
-  const fmtRp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-  const trfList = cfTransferQris.filter(r => r.method === 'Transfer');
-  const qrisList = cfTransferQris.filter(r => r.method === 'QRIS');
-  const subTrf = trfList.reduce((s, r) => s + r.amount, 0);
-  const subQris = qrisList.reduce((s, r) => s + r.amount, 0);
-  const sortedRekap = [...cfTransferQris].sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const thRekap = 'border: 1px solid #ccc; padding: 5px; text-align: left;';
-  let rekapRowsHtml = '';
-  sortedRekap.forEach(r => {
-    const bg = r.method === 'QRIS' ? '#eff6ff' : '#fefce8';
-    rekapRowsHtml += `
-      <tr style="background:${bg};">
-        <td style="border: 1px solid #ccc; padding: 5px;">${escapeHtml(r.date)}</td>
-        <td style="border: 1px solid #ccc; padding: 5px;">${escapeHtml(r.orderId)}</td>
-        <td style="border: 1px solid #ccc; padding: 5px;">${escapeHtml(r.customer)}</td>
-        <td style="border: 1px solid #ccc; padding: 5px;">${escapeHtml(r.jenis)}</td>
-        <td style="border: 1px solid #ccc; padding: 5px;">${escapeHtml(r.method)}</td>
-        <td style="border: 1px solid #ccc; padding: 5px; text-align: right; font-weight: bold;">${fmtRp(r.amount)}</td>
-      </tr>`;
-  });
-  const rekapBankHtml = `
-      <div style="margin-top: 20px; page-break-inside: avoid;">
-        <h5 style="font-weight: bold; margin-bottom: 6px;">Rekap Pembayaran Transfer & QRIS (untuk cek mutasi bank)</h5>
-        <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
-          <thead>
-            <tr style="background-color: #f1f5f9;">
-              <th style="${thRekap}">Tanggal</th>
-              <th style="${thRekap}">No. Order</th>
-              <th style="${thRekap}">Pelanggan</th>
-              <th style="${thRekap}">Jenis</th>
-              <th style="${thRekap}">Metode</th>
-              <th style="${thRekap} text-align: right;">Jumlah</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rekapRowsHtml || '<tr><td colspan="6" style="text-align:center; padding:8px;">Tidak ada pembayaran Transfer/QRIS pada periode ini.</td></tr>'}
-          </tbody>
-        </table>
-        <table style="width: 100%; margin-top: 6px; font-size: 11px; font-weight: bold; border-collapse: collapse;">
-          <tr>
-            <td style="padding: 6px; border: 1px solid #cbd5e1; background:#fef9c3; color:#854d0e;">Total Transfer (${trfList.length} trx): ${fmtRp(subTrf)}</td>
-            <td style="padding: 6px; border: 1px solid #cbd5e1; background:#dbeafe; color:#1e40af;">Total QRIS (${qrisList.length} trx): ${fmtRp(subQris)}</td>
-            <td style="padding: 6px; border: 1px solid #cbd5e1; background:#e2e8f0;">Gabungan: ${fmtRp(subTrf + subQris)}</td>
-          </tr>
-        </table>
-      </div>`;
   const tanggalSetor = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
   const htmlPdf = `
@@ -1896,8 +1833,6 @@ function cetakLaporanKasPDF() {
           </small>
         </div>
       </div>
-
-      ${rekapBankHtml}
 
       <div style="margin-top: 25px; text-align: right; font-size: 10px; color: #666;">Dicetak pada: ${new Date().toLocaleString('id-ID')}</div>
     </div>
@@ -2446,3 +2381,47 @@ function loadAuditLog() {
       if (body) body.innerHTML = '<tr><td colspan="5" class="text-center text-danger">Gagal memuat log. Periksa koneksi.</td></tr>';
     });
 }
+
+
+// ==================== SORT TABEL LAPORAN ====================
+function parseSortValue(text) {
+  const t = String(text || '').trim();
+  const numStr = t.replace(/Rp|\s/g, '').replace(/\./g, '').replace(',', '.');
+  if (t !== '' && /^-?\d+(\.\d+)?$/.test(numStr)) return { num: true, v: parseFloat(numStr) };
+  return { num: false, v: t.toLowerCase() };
+}
+
+function sortTableBy(table, colIdx, asc) {
+  const tbody = table.tBodies[0];
+  if (!tbody) return;
+  const rows = Array.from(tbody.rows);
+  const placeholders = rows.filter(r => r.cells.length === 1 && r.cells[0].colSpan > 1);
+  const dataRows = rows.filter(r => !placeholders.includes(r));
+  dataRows.sort((ra, rb) => {
+    const a = parseSortValue(ra.cells[colIdx] ? ra.cells[colIdx].innerText : '');
+    const b = parseSortValue(rb.cells[colIdx] ? rb.cells[colIdx].innerText : '');
+    let cmp;
+    if (a.num && b.num) cmp = a.v - b.v;
+    else cmp = String(a.v).localeCompare(String(b.v), 'id', { numeric: true });
+    return asc ? cmp : -cmp;
+  });
+  dataRows.forEach(r => tbody.appendChild(r));
+  placeholders.forEach(r => tbody.appendChild(r));
+}
+
+function setupSortableTables() {
+  document.querySelectorAll('#laporan-tab table').forEach(table => {
+    const ths = table.querySelectorAll('thead th');
+    ths.forEach((th, idx) => {
+      if (th.colSpan > 1) return;
+      th.classList.add('sort-th');
+      th.addEventListener('click', () => {
+        const asc = th.dataset.sort !== 'asc';
+        ths.forEach(x => delete x.dataset.sort);
+        th.dataset.sort = asc ? 'asc' : 'desc';
+        sortTableBy(table, idx, asc);
+      });
+    });
+  });
+}
+document.addEventListener('DOMContentLoaded', setupSortableTables);

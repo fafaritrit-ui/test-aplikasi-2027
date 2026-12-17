@@ -284,7 +284,9 @@ export default {
           phone: map.phone || "-",
           logoUrl: map.logoUrl || "",
           printerWidth: map.printerWidth || "80mm",
-          receiptFooter: map.receiptFooter !== undefined ? map.receiptFooter : DEFAULT_FOOTER
+          receiptFooter: map.receiptFooter !== undefined ? map.receiptFooter : DEFAULT_FOOTER,
+          appTitle: map.appTitle || map.shopName || "TEST APLIKASI 2027",
+          faviconUrl: map.faviconUrl || "",
         }, { headers: corsHeaders });
       }
 
@@ -646,7 +648,13 @@ export default {
         if (!requireRole(authUser, ROLES_MANAGE_FINANCE)) return forbidden();
         const parsed = await parseJsonBody(request);
         if (!parsed.ok) return parsed.response;
-        const { shopName, address, phone, logoUrl, printerWidth, receiptFooter } = parsed.data;
+        const { shopName, address, phone, logoUrl, printerWidth, receiptFooter, appTitle, faviconUrl } = parsed.data;
+        // Hanya izinkan URL http/https (kosong = pakai default)
+        for (const u of [logoUrl, faviconUrl]) {
+          if (u && !/^https?:\/\//i.test(String(u))) {
+            return Response.json({ success: false, message: "Link logo/favicon harus diawali http:// atau https://" }, { status: 400, headers: corsHeaders });
+          }
+        }
         const batch = [
           env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shopName', ?)").bind(shopName || ""),
           env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('address', ?)").bind(address || ""),
@@ -655,6 +663,9 @@ export default {
           env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('printerWidth', ?)").bind(printerWidth || "80mm"),
           env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('receiptFooter', ?)").bind(receiptFooter !== undefined ? receiptFooter : DEFAULT_FOOTER)
         ];
+        // Hanya disimpan kalau dikirim, supaya versi lama tidak menghapus nilai ini
+        if (appTitle !== undefined) batch.push(env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('appTitle', ?)").bind(String(appTitle || "")));
+        if (faviconUrl !== undefined) batch.push(env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('faviconUrl', ?)").bind(String(faviconUrl || "")));
         await env.DB.batch(batch);
         return Response.json({ success: true }, { headers: corsHeaders });
       }

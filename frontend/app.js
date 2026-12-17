@@ -956,6 +956,16 @@ function hapusNota(id) {
   }
 }
 
+function setExpenseFilterThisMonth() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+  document.getElementById('expStartDate').value = `${y}-${m}-01`;
+  document.getElementById('expEndDate').value = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
+  renderExpenseList();
+}
+
 function renderExpenseList() {
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
   const tbody = document.getElementById('expenseTableBody');
@@ -968,9 +978,29 @@ function renderExpenseList() {
     else thAksi.classList.add('d-none');
   }
 
-  const expenses = cachedReportData.expenses || [];
+  // Default: bulan berjalan, hanya dipasang sekali saat pertama kali tampil
+  const elStart = document.getElementById('expStartDate');
+  const elEnd = document.getElementById('expEndDate');
+  if (elStart && elEnd && !window.expDefaultApplied) {
+    window.expDefaultApplied = true;
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    elStart.value = `${y}-${m}-01`;
+    elEnd.value = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
+  }
+  const fStart = elStart ? elStart.value : '';
+  const fEnd = elEnd ? elEnd.value : '';
+
+  const colSpan = canEditExp ? 5 : 4;
+  const allExpenses = (cachedReportData && cachedReportData.expenses) || [];
+  const expenses = allExpenses.filter(exp => {
+    const d = String(exp.date || '').substring(0, 10);
+    return (!fStart || d >= fStart) && (!fEnd || d <= fEnd);
+  });
   if (expenses.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${canEditExp ? 4 : 3}" class="text-center text-muted py-3">Belum ada data pengeluaran.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center text-muted py-3">Belum ada data pengeluaran pada periode ini.</td></tr>`;
     return;
   }
 
@@ -988,6 +1018,7 @@ function renderExpenseList() {
         <td>${escapeHtml(exp.date || '-')}</td>
         <td><strong>${escapeHtml(descText)}</strong></td>
         <td class="fw-bold text-danger">Rp ${costVal.toLocaleString('id-ID')}</td>
+        <td class="small">${escapeHtml(exp.createdBy || '-')}</td>
         ${aksiTd}
       </tr>`;
   });
@@ -2410,7 +2441,7 @@ function sortTableBy(table, colIdx, asc) {
 }
 
 function setupSortableTables() {
-  document.querySelectorAll('#laporan-tab table').forEach(table => {
+  document.querySelectorAll('#laporan-tab table, #pengeluaran-tab table').forEach(table => {
     const ths = table.querySelectorAll('thead th');
     ths.forEach((th, idx) => {
       if (th.colSpan > 1) return;

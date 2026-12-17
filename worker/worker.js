@@ -158,7 +158,12 @@ export default {
 
         const payload = JSON.parse(dec.decode(base64UrlToBytes(parts[1])));
         if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-        return payload;
+
+        // Cek ulang ke database: role terbaru dipakai, user yang sudah dihapus langsung ditolak
+        const fresh = await env.DB.prepare("SELECT id, username, role FROM users WHERE id = ?")
+          .bind(payload.id).first();
+        if (!fresh) return null;
+        return { id: fresh.id, username: fresh.username, role: (fresh.role || "").toLowerCase(), exp: payload.exp };
       } catch (e) {
         return null;
       }
@@ -176,6 +181,21 @@ export default {
       return Response.json({ success: false, message: msg }, { status: 403, headers: corsHeaders });
     }
 
+    // ==================== KEAMANAN: KONSTANTA & AUDIT ====================
+    const ALLOWED_ROLES = ["admin", "owner", "supervisor", "spv", "kasir", "operator"];
+    const LOGIN_MAX_FAIL = 5;
+    const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+    async function logAudit(actor, action, targetId, detail) {
+      try {
+        await env.DB.prepare(
+          "INSERT INTO audit_log (actor, action, targetId, detail, createdAt) VALUES (?, ?, ?, ?, ?)"
+        ).bind(actor || "-", action, String(targetId || ""), detail || "", getWIBTimestamp()).run();
+      } catch (e) {
+        console.error("Gagal menulis audit log:", e);
+      }
+    }
+
     const DEFAULT_FOOTER =
       "BNI : 4030560332\nMandiri : 1780002169163\na/n CV. MULTIMEDIA TRIWIRA PROMOSINDO\nProses Order Setelah Pembayaran\nTerima Kasih Atas Kunjungan Anda";
 
@@ -190,6 +210,20 @@ export default {
           return Response.json({ success: false, message: "Username dan password wajib diisi!" }, { status: 400, headers: corsHeaders });
         }
 
+        // Cek kunci sementara akibat terlalu banyak percobaan gagal
+        const loginKey = String(username).trim().toLowerCase();
+        const nowMs = Date.now();
+        const attempt = await env.DB.prepare(
+          "SELECT failCount, lockedUntil FROM login_attempts WHERE username = ?"
+        ).bind(loginKey).first();
+        if (attempt && Number(attempt.lockedUntil) > nowMs) {
+          const sisaMenit = Math.ceil((Number(attempt.lockedUntil) - nowMs) / 60000);
+          return Response.json(
+            { success: false, message: `Terlalu banyak percobaan gagal. Coba lagi dalam ${sisaMenit} menit.` },
+            { status: 429, headers: corsHeaders }
+          );
+        }
+
         const userRow = await env.DB.prepare(
           "SELECT id, username, password, role FROM users WHERE LOWER(username) = LOWER(?)"
         ).bind(username).first();
@@ -200,6 +234,13 @@ export default {
 
         const check = await verifyPassword(password, userRow.password);
         if (!check.ok) {
+          const prevFail = attempt ? Number(attempt.failCount || 0) : 0;
+          const fail = prevFail + 1;
+          const locking = fail >= LOGIN_MAX_FAIL;
+          await env.DB.prepare(
+            "INSERT INTO login_attempts (username, failCount, lockedUntil) VALUES (?, ?, ?) " +
+            "ON CONFLICT(username) DO UPDATE SET failCount = excluded.failCount, lockedUntil = excluded.lockedUntil"
+          ).bind(loginKey, locking ? 0 : fail, locking ? nowMs + LOGIN_LOCK_MS : 0).run();
           return Response.json({ success: false, message: "Username/Password Salah!" }, { status: 401, headers: corsHeaders });
         }
 
@@ -208,6 +249,9 @@ export default {
           await env.DB.prepare("UPDATE users SET password = ? WHERE id = ?")
             .bind(newHash, userRow.id).run();
         }
+
+        // Login berhasil: reset hitungan percobaan gagal
+        await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(loginKey).run();
 
         const userSafe = { id: userRow.id, username: userRow.username, role: userRow.role };
         const token = await signToken(userSafe);
@@ -292,21 +336,22 @@ export default {
           return Response.json({ orders, expenses: [], cashFlowList: [], rawOrderDetails: [] }, { headers: corsHeaders });
         }
 
-        const rawExpensesRes = hasDateFilter
-          ? await env.DB.prepare("SELECT * FROM expenses WHERE createdAt >= ? AND createdAt <= ? ORDER BY createdAt DESC").bind(fromTs, toTs).all()
-          : await env.DB.prepare("SELECT * FROM expenses ORDER BY createdAt DESC").all();
+        // Tiga query berikut tidak saling bergantung, dijalankan bersamaan (1 round trip)
+        const [rawExpensesRes, rawPaymentsRes, rawDetailsRes] = await Promise.all([
+          hasDateFilter
+            ? env.DB.prepare("SELECT * FROM expenses WHERE createdAt >= ? AND createdAt <= ? ORDER BY createdAt DESC").bind(fromTs, toTs).all()
+            : env.DB.prepare("SELECT * FROM expenses ORDER BY createdAt DESC").all(),
+          hasDateFilter
+            ? env.DB.prepare("SELECT * FROM payments WHERE tanggal >= ? AND tanggal <= ? ORDER BY tanggal DESC").bind(fromTs, toTs).all()
+            : env.DB.prepare("SELECT * FROM payments ORDER BY tanggal DESC").all(),
+          hasDateFilter
+            ? env.DB.prepare(
+                "SELECT d.* FROM order_details d INNER JOIN orders o ON d.id_order = o.id WHERE o.createdAt >= ? AND o.createdAt <= ? ORDER BY d.id ASC"
+              ).bind(fromTs, toTs).all()
+            : env.DB.prepare("SELECT * FROM order_details ORDER BY id ASC").all()
+        ]);
         const rawExpenses = rawExpensesRes.results || [];
-
-        const rawPaymentsRes = hasDateFilter
-          ? await env.DB.prepare("SELECT * FROM payments WHERE tanggal >= ? AND tanggal <= ? ORDER BY tanggal DESC").bind(fromTs, toTs).all()
-          : await env.DB.prepare("SELECT * FROM payments ORDER BY tanggal DESC").all();
         const rawPayments = rawPaymentsRes.results || [];
-
-        const rawDetailsRes = hasDateFilter
-          ? await env.DB.prepare(
-              "SELECT d.* FROM order_details d INNER JOIN orders o ON d.id_order = o.id WHERE o.createdAt >= ? AND o.createdAt <= ? ORDER BY d.id ASC"
-            ).bind(fromTs, toTs).all()
-          : await env.DB.prepare("SELECT * FROM order_details ORDER BY id ASC").all();
         const rawDetails = rawDetailsRes.results || [];
 
         let orders = rawOrders.map(o => {
@@ -568,6 +613,10 @@ export default {
         const { id } = parsed.data;
         if (!id) return Response.json({ success: false, message: "ID order wajib diisi." }, { status: 400, headers: corsHeaders });
 
+        const ord = await env.DB.prepare("SELECT customerName, totalCost FROM orders WHERE id = ?").bind(id).first();
+        if (!ord) return Response.json({ success: false, message: "Order tidak ditemukan." }, { status: 404, headers: corsHeaders });
+        await logAudit(authUser.username, "ORDER_DELETE", id, `pelanggan=${ord.customerName}, total=${ord.totalCost}`);
+
         await env.DB.batch([
           env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id),
           env.DB.prepare("DELETE FROM order_details WHERE id_order = ?").bind(id),
@@ -618,6 +667,8 @@ export default {
         const parsed = await parseJsonBody(request);
         if (!parsed.ok) return parsed.response;
         const { id } = parsed.data;
+        const exp = await env.DB.prepare("SELECT description, cost FROM expenses WHERE id = ?").bind(id).first();
+        if (exp) await logAudit(authUser.username, "EXPENSE_DELETE", id, `${exp.description}, biaya=${exp.cost}`);
         await env.DB.prepare("DELETE FROM expenses WHERE id = ?").bind(id).run();
         return Response.json({ success: true }, { headers: corsHeaders });
       }
@@ -669,16 +720,51 @@ export default {
         const parsed = await parseJsonBody(request);
         if (!parsed.ok) return parsed.response;
         const data = parsed.data;
-        if (data.password && data.password.trim() !== "") {
-          const passwordHash = await hashPassword(data.password);
+
+        const username = String(data.username || "").trim();
+        const role = String(data.role || "").trim().toLowerCase();
+        const password = String(data.password || "");
+        const reqId = String(data.id || "").trim();
+
+        if (username.length < 3) return Response.json({ success: false, message: "Username minimal 3 karakter." }, { status: 400, headers: corsHeaders });
+        if (!ALLOWED_ROLES.includes(role)) return Response.json({ success: false, message: "Role tidak valid." }, { status: 400, headers: corsHeaders });
+
+        // Username tidak boleh sama dengan user lain (tanpa memandang huruf besar/kecil)
+        const dup = await env.DB.prepare(
+          "SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?"
+        ).bind(username, reqId || "-").first();
+        if (dup) return Response.json({ success: false, message: "Username sudah dipakai akun lain." }, { status: 409, headers: corsHeaders });
+
+        if (!reqId) {
+          // Pembuatan user baru: ID dibuat server, bukan dari client
+          if (password.trim() === "") return Response.json({ success: false, message: "Password wajib diisi untuk user baru." }, { status: 400, headers: corsHeaders });
+          const newId = "USR-" + crypto.randomUUID().slice(0, 8);
+          const passwordHash = await hashPassword(password);
           await env.DB.prepare(
-            "INSERT OR REPLACE INTO users (id, username, password, role, createdAt) VALUES (?, ?, ?, ?, ?)"
-          ).bind(data.id, data.username, passwordHash, data.role, getWIBTimestamp()).run();
-        } else {
-          await env.DB.prepare(
-            "UPDATE users SET username = ?, role = ? WHERE id = ?"
-          ).bind(data.username, data.role, data.id).run();
+            "INSERT INTO users (id, username, password, role, createdAt) VALUES (?, ?, ?, ?, ?)"
+          ).bind(newId, username, passwordHash, role, getWIBTimestamp()).run();
+          await logAudit(authUser.username, "USER_CREATE", newId, `username=${username}, role=${role}`);
+          return Response.json({ success: true, id: newId }, { headers: corsHeaders });
         }
+
+        // Edit user yang sudah ada: harus ada di database (tidak boleh "menciptakan" lewat ID)
+        const existing = await env.DB.prepare("SELECT id, role FROM users WHERE id = ?").bind(reqId).first();
+        if (!existing) return Response.json({ success: false, message: "User tidak ditemukan." }, { status: 404, headers: corsHeaders });
+
+        // Admin tidak boleh menurunkan role akunnya sendiri (mencegah terkunci dari sistem)
+        if (reqId === authUser.id && role !== "admin") {
+          return Response.json({ success: false, message: "Tidak bisa menurunkan role akun sendiri." }, { status: 400, headers: corsHeaders });
+        }
+
+        if (password.trim() !== "") {
+          const passwordHash = await hashPassword(password);
+          await env.DB.prepare("UPDATE users SET username = ?, role = ?, password = ? WHERE id = ?")
+            .bind(username, role, passwordHash, reqId).run();
+        } else {
+          await env.DB.prepare("UPDATE users SET username = ?, role = ? WHERE id = ?")
+            .bind(username, role, reqId).run();
+        }
+        await logAudit(authUser.username, "USER_UPDATE", reqId, `username=${username}, role=${role}, ganti_password=${password.trim() !== ""}`);
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 
@@ -687,8 +773,22 @@ export default {
         const parsed = await parseJsonBody(request);
         if (!parsed.ok) return parsed.response;
         const { id } = parsed.data;
+        if (id === authUser.id) return Response.json({ success: false, message: "Tidak bisa menghapus akun sendiri." }, { status: 400, headers: corsHeaders });
+        const target = await env.DB.prepare("SELECT username, role FROM users WHERE id = ?").bind(id).first();
+        if (target) await logAudit(authUser.username, "USER_DELETE", id, `username=${target.username}, role=${target.role}`);
         await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id).run();
         return Response.json({ success: true }, { headers: corsHeaders });
+      }
+
+      // ==================== LOG AKTIVITAS (ADMIN) ====================
+      if (url.pathname === "/api/getAuditLog" && request.method === "GET") {
+        if (!requireRole(authUser, ROLES_ADMIN_ONLY)) return forbidden();
+        const limitParam = parseInt(url.searchParams.get("limit") || "200", 10);
+        const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 200, 1), 500);
+        const { results } = await env.DB.prepare(
+          "SELECT id, actor, action, targetId, detail, createdAt FROM audit_log ORDER BY id DESC LIMIT ?"
+        ).bind(limit).all();
+        return Response.json({ logs: results || [] }, { headers: corsHeaders });
       }
 
       return new Response("Not Found", { status: 404, headers: corsHeaders });

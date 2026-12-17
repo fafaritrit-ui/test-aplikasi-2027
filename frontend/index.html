@@ -198,7 +198,7 @@
           <li class="nav-item"><a class="nav-link" id="btn-sub-rep-kas" onclick="switchSubLaporan('sub-rep-kas')">Laporan Jurnal Arus Kas</a></li>
           <li class="nav-item"><a class="nav-link" id="btn-sub-rep-tx" onclick="switchSubLaporan('sub-rep-tx')">📋 Daftar Transaksi & Filter Item</a></li>
           <li class="nav-item"><a class="nav-link" id="btn-sub-rep-prod" onclick="switchSubLaporan('sub-rep-prod')">📦 Laporan Penjualan Barang</a></li>
-          <li class="nav-item"><a class="nav-link" id="btn-sub-rep-monthly" onclick="switchSubLaporan('sub-rep-monthly')">📅 Laporan Bulanan (Per Hari)</a></li>
+          <li class="nav-item"><a class="nav-link" id="btn-sub-rep-monthly" onclick="switchSubLaporan('sub-rep-monthly')">📅 Laporan Bulanan & Tahunan</a></li>
         </ul>
 
         <!-- SUB LAPORAN 1: OMSET & PIUTANG -->
@@ -274,19 +274,53 @@
           <div class="table-responsive"><table class="table table-sm table-striped align-middle"><thead class="table-primary"><tr><th>No</th><th>Nama Produk</th><th>Kategori</th><th>Qty Terjual</th><th>Luas (m²)</th><th>Total Omset</th></tr></thead><tbody id="prodSalesReportTableBody"></tbody></table></div>
         </div>
 
-        <!-- SUB LAPORAN 5: LAPORAN BULANAN PER HARI -->
+        <!-- SUB LAPORAN 5: LAPORAN BULANAN & TAHUNAN -->
         <div id="sub-rep-monthly" class="sub-laporan-content d-none">
           <div class="row g-2 mb-3 align-items-end bg-light p-3 rounded-3">
-            <div class="col-md-4"><label class="form-label small fw-bold">Pilih Bulan & Tahun</label><input type="month" id="monthlyFilterMonth" class="form-control form-control-sm" onchange="renderMonthlyDailyReportTab()"></div>
-            <div class="col-md-4"><button class="btn btn-outline-secondary btn-sm w-100 fw-bold" onclick="resetMonthlyFilter()">🔄 Bulan Ini</button></div>
-            <div class="col-md-4 text-end"><button class="btn btn-primary btn-sm w-100 fw-bold" onclick="cetakLaporanBulananPDF()">📄 Cetak PDF Laporan Bulanan</button></div>
+            <div class="col-md-3">
+              <label class="form-label small fw-bold">Mode Laporan</label>
+              <select id="reportPeriodMode" class="form-select form-select-sm" onchange="toggleMonthlyYearlyMode()">
+                <option value="monthly">Bulanan (Per Hari)</option>
+                <option value="yearly">Tahunan (Per Bulan)</option>
+              </select>
+            </div>
+            <div class="col-md-3" id="wrapFilterMonth">
+              <label class="form-label small fw-bold">Pilih Bulan & Tahun</label>
+              <input type="month" id="monthlyFilterMonth" class="form-control form-control-sm" onchange="renderMonthlyDailyReportTab()">
+            </div>
+            <div class="col-md-3 d-none" id="wrapFilterYear">
+              <label class="form-label small fw-bold">Pilih Tahun</label>
+              <select id="yearlyFilterYear" class="form-select form-select-sm" onchange="renderYearlyReportTab()"></select>
+            </div>
+            <div class="col-md-3">
+              <button class="btn btn-outline-secondary btn-sm w-100 fw-bold" onclick="resetMonthlyFilter()">🔄 Periode Ini</button>
+            </div>
+            <div class="col-md-3 text-end">
+              <button class="btn btn-primary btn-sm w-100 fw-bold" id="btnPrintMonthlyYearly" onclick="cetakLaporanBulananAtauTahunanPDF()">📄 Cetak PDF Laporan</button>
+            </div>
           </div>
           <div class="row g-3 mb-4">
-            <div class="col-md-4"><div class="card bg-success text-white p-3 text-center"><div class="small fw-bold">Total Masuk Bulan Ini</div><h3 class="fw-bold m-0" id="repMonthlyTotalIn">Rp 0</h3></div></div>
-            <div class="col-md-4"><div class="card bg-danger text-white p-3 text-center"><div class="small fw-bold">Total Keluar Bulan Ini</div><h3 class="fw-bold m-0" id="repMonthlyTotalOut">Rp 0</h3></div></div>
+            <div class="col-md-4"><div class="card bg-success text-white p-3 text-center"><div class="small fw-bold" id="lblMonthlyTotalIn">Total Masuk Bulan Ini</div><h3 class="fw-bold m-0" id="repMonthlyTotalIn">Rp 0</h3></div></div>
+            <div class="col-md-4"><div class="card bg-danger text-white p-3 text-center"><div class="small fw-bold" id="lblMonthlyTotalOut">Total Keluar Bulan Ini</div><h3 class="fw-bold m-0" id="repMonthlyTotalOut">Rp 0</h3></div></div>
             <div class="col-md-4"><div class="card bg-primary text-white p-3 text-center"><div class="small fw-bold">Surplus / Sisa Saldo</div><h3 class="fw-bold m-0" id="repMonthlyNetBalance">Rp 0</h3></div></div>
           </div>
-          <div class="table-responsive"><table class="table table-sm table-striped table-hover align-middle"><thead class="table-dark"><tr><th>No</th><th>Tanggal</th><th class="text-end">Cash</th><th class="text-end">Transfer</th><th class="text-end">QRIS</th><th class="text-end">Total Masuk</th><th class="text-end">Total Keluar</th><th class="text-end">Saldo Nett</th></tr></thead><tbody id="monthlyReportTableBody"></tbody></table></div>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped table-hover align-middle">
+              <thead class="table-dark">
+                <tr>
+                  <th>No</th>
+                  <th id="thMonthlyYearlyPeriod">Tanggal</th>
+                  <th class="text-end">Cash</th>
+                  <th class="text-end">Transfer</th>
+                  <th class="text-end">QRIS</th>
+                  <th class="text-end">Total Masuk</th>
+                  <th class="text-end">Total Keluar</th>
+                  <th class="text-end">Saldo Nett</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyReportTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

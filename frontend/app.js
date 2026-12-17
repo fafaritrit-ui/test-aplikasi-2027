@@ -28,7 +28,6 @@ async function apiFetch(endpoint, options = {}) {
   if (res.status === 401 && endpoint !== '/checkLogin') {
     localStorage.removeItem('authToken');
     localStorage.removeItem('currentUser');
-  localStorage.removeItem('authToken');
     alert('Sesi Anda telah berakhir. Silakan login kembali.');
     if (typeof renderAppView === 'function') renderAppView();
     throw new Error('Unauthorized');
@@ -190,7 +189,7 @@ function handleLoginApp(e) {
     hideLoading();
     if (res.success) {
       localStorage.setItem('currentUser', JSON.stringify(res.user));
-          if (res.token) localStorage.setItem('authToken', res.token);
+      if (res.token) localStorage.setItem('authToken', res.token);
       document.getElementById('loginUsername').value = '';
       document.getElementById('loginPassword').value = '';
       renderAppView();
@@ -209,6 +208,7 @@ function handleLoginApp(e) {
 function logoutApp() {
   showLoading("Keluar Aplikasi...");
   localStorage.removeItem('currentUser');
+  localStorage.removeItem('authToken');
   setTimeout(() => {
     hideLoading();
     renderAppView();
@@ -225,15 +225,15 @@ function loadMasterDataAwal() {
         masterCategories = res.categories || ['Outdoor', 'Indoor', 'Merchandise', 'A3+', 'Custom', 'Paket', 'Jasa', 'Lain lain'];
         
         let dlHtml = '<option value="➕ [CUSTOM ITEM / NOTA PROJECT]"></option>';
-        masterProducts.forEach(p => { dlHtml += `<option value="${p.name}"></option>`; });
+        masterProducts.forEach(p => { dlHtml += `<option value="${escapeHtml(p.name)}"></option>`; });
         document.getElementById('productListDatalist').innerHTML = dlHtml;
 
         let dlCustHtml = '';
-        masterCustomers.forEach(c => { dlCustHtml += `<option value="${c.name}">${c.type === 'Reseller' ? '⭐ Reseller' : 'Umum'}</option>`; });
+        masterCustomers.forEach(c => { dlCustHtml += `<option value="${escapeHtml(c.name)}">${c.type === 'Reseller' ? '⭐ Reseller' : 'Umum'}</option>`; });
         document.getElementById('customerListDatalist').innerHTML = dlCustHtml;
 
         let catOptionsHtml = '';
-        masterCategories.forEach(cat => { catOptionsHtml += `<option value="${cat}">${cat}</option>`; });
+        masterCategories.forEach(cat => { catOptionsHtml += `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`; });
         const elCat = document.getElementById('pCategory');
         if (elCat) elCat.innerHTML = catOptionsHtml;
 
@@ -281,7 +281,10 @@ function switchSubLaporan(subId) {
   if (subId === 'sub-rep-kas') document.getElementById('btn-sub-rep-kas').classList.add('active');
   if (subId === 'sub-rep-tx') { document.getElementById('btn-sub-rep-tx').classList.add('active'); renderFilteredTransactionsTab(); }
   if (subId === 'sub-rep-prod') { document.getElementById('btn-sub-rep-prod').classList.add('active'); renderProductSalesReportTab(); }
-  if (subId === 'sub-rep-monthly') { document.getElementById('btn-sub-rep-monthly').classList.add('active'); renderMonthlyDailyReportTab(); }
+  if (subId === 'sub-rep-monthly') {
+    document.getElementById('btn-sub-rep-monthly').classList.add('active');
+    toggleMonthlyYearlyMode();
+  }
 }
 
 function addItemRow() {
@@ -427,14 +430,6 @@ function hitungKembalian() {
   if (document.getElementById('textChange')) document.getElementById('textChange').innerText = diff >= 0 ? "Kembalian: Rp " + diff.toLocaleString('id-ID') : "Sisa DP: Rp " + Math.abs(diff).toLocaleString('id-ID');
 }
 
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid, notaId, dateStr, roundAmount = 0) {
   const is58 = (shopInfo.printerWidth || '80mm') === '58mm';
   const titleSize = is58 ? '16px' : '21px';
@@ -452,10 +447,10 @@ function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid
     let fileTampil = (i.fileName && i.fileName !== '-') ? i.fileName : i.desc;
     rowsHtml += `
       <div style="display:flex; justify-content:space-between; font-weight:700; font-size:${itemSize}; color:#000; margin-top:3px;">
-        <span style="word-break: break-word; max-width: ${itemMaxW}; text-align: left;">${i.name}</span>
+        <span style="word-break: break-word; max-width: ${itemMaxW}; text-align: left;">${escapeHtml(i.name)}</span>
         <span style="white-space: nowrap; text-align: right;">Rp ${(i.subTotal || 0).toLocaleString('id-ID')}</span>
       </div>
-      <div style="font-size:${subItemSize}; font-weight:500; color:#000; margin-bottom:2px; text-align: left;">↳ ${fileTampil}</div>
+      <div style="font-size:${subItemSize}; font-weight:500; color:#000; margin-bottom:2px; text-align: left;">↳ ${escapeHtml(fileTampil)}</div>
     `;
   });
 
@@ -464,7 +459,7 @@ function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid
   let roundingHtml = roundAmount !== 0 ? `<div style="display:flex; justify-content:space-between; font-size:${subItemSize}; color:#000;"><span>PEMBULATAN:</span><span>${roundAmount > 0 ? '+':'-'} Rp ${Math.abs(roundAmount).toLocaleString('id-ID')}</span></div>` : '';
   const lineDivider = `<div style="border-bottom: 1px dashed #000; margin: 3px 0;"></div>`;
 
-  let logoHtml = shopInfo.logoUrl ? `<img src="${shopInfo.logoUrl}" class="receipt-logo" alt="Logo">` : '';
+  let logoHtml = shopInfo.logoUrl ? `<img src="${escapeHtml(shopInfo.logoUrl)}" class="receipt-logo" alt="Logo">` : '';
 
   const sisaBayar = total - paid;
   const isLunas = sisaBayar <= 0;
@@ -480,9 +475,9 @@ function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid
     <div class="receipt-wrap" style="width: 100%; margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #000; padding: 0;">
       <div style="text-align:center;">
         ${logoHtml}
-        <div class="receipt-title" style="font-weight:900; font-size:${titleSize}; text-transform: uppercase; color:#000;">${shopInfo.shopName}</div>
-        <div style="font-size:${addrSize}; line-height: 1.2; color:#000; margin-top:1px;">${shopInfo.address}</div>
-        <div style="font-size:${addrSize}; color:#000;">Telp: ${shopInfo.phone}</div>
+        <div class="receipt-title" style="font-weight:900; font-size:${titleSize}; text-transform: uppercase; color:#000;">${escapeHtml(shopInfo.shopName)}</div>
+        <div style="font-size:${addrSize}; line-height: 1.2; color:#000; margin-top:1px;">${escapeHtml(shopInfo.address)}</div>
+        <div style="font-size:${addrSize}; color:#000;">Telp: ${escapeHtml(shopInfo.phone)}</div>
       </div>
       
       ${lineDivider}
@@ -490,15 +485,15 @@ function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid
       <div style="font-size:${metaSize}; color:#000; line-height: 1.3;">
         <div style="display:flex; justify-content:space-between;">
           <span>Tanggal:</span>
-          <span>${dateStr}</span>
+          <span>${escapeHtml(dateStr)}</span>
         </div>
         <div style="display:flex; justify-content:space-between; word-break: break-all;">
           <span>No. Nota/Pesan:</span>
-          <span style="font-weight:700;">${notaId}</span>
+          <span style="font-weight:700;">${escapeHtml(notaId)}</span>
         </div>
         <div style="display:flex; justify-content:space-between;">
           <span>Pelanggan:</span>
-          <span style="font-weight:700;">${cName}</span>
+          <span style="font-weight:700;">${escapeHtml(cName)}</span>
         </div>
       </div>
       
@@ -519,7 +514,7 @@ function buildReceiptHtml(subtotal, discount, total, items, cName, pMethod, paid
         <span>Rp ${total.toLocaleString('id-ID')}</span>
       </div>
       <div style="display:flex; justify-content:space-between; font-size:${metaSize}; color:#000;">
-        <span>BAYAR (${pMethod}):</span>
+        <span>BAYAR (${escapeHtml(pMethod)}):</span>
         <span>Rp ${paid.toLocaleString('id-ID')}</span>
       </div>
       <div style="display:flex; justify-content:space-between; font-weight:700; font-size:${metaSize}; color:#000;">
@@ -626,17 +621,17 @@ function loadProductionData() {
 
         let itemDetailsHtml = '';
         itemsList.forEach(i => {
-          itemDetailsHtml += `<li class="list-group-item small"><strong>${i.name}</strong> (${i.fileName || i.desc || '-'}) - Qty: ${i.qty || 1}</li>`;
+          itemDetailsHtml += `<li class="list-group-item small"><strong>${escapeHtml(i.name)}</strong> (${escapeHtml(i.fileName || i.desc || '-')}) - Qty: ${i.qty || 1}</li>`;
         });
 
         html += `
           <div class="col-md-4">
             <div class="card shadow-sm border-start border-4 border-primary">
               <div class="card-body">
-                <h6 class="fw-bold">${o.id} - ${o.name}</h6>
-                <div class="small text-muted mb-2">Tanggal: ${o.date}</div>
+                <h6 class="fw-bold">${escapeHtml(o.id)} - ${escapeHtml(o.name)}</h6>
+                <div class="small text-muted mb-2">Tanggal: ${escapeHtml(o.date)}</div>
                 <ul class="list-group list-group-flush mb-2">${itemDetailsHtml}</ul>
-                <span class="badge bg-info text-dark">Kasir: ${o.kasir}</span>
+                <span class="badge bg-info text-dark">Kasir: ${escapeHtml(o.kasir)}</span>
               </div>
             </div>
           </div>`;
@@ -682,10 +677,13 @@ function loadReport() {
         cachedReportData = rep;
         populateKasirFilterDropdown();
         populateCategoryFilterDropdown();
+        populateYearlyFilterOptions();
         applyFilters();
         renderFilteredTransactionsTab();
         renderProductSalesReportTab();
-        renderMonthlyDailyReportTab();
+        const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
+        if (mode === 'yearly') renderYearlyReportTab();
+        else renderMonthlyDailyReportTab();
       } else if (rep && rep.error) {
         alert("Error Database D1: " + rep.error);
       }
@@ -700,7 +698,7 @@ function populateKasirFilterDropdown() {
   const kasirSet = new Set();
   (cachedReportData.orders || []).forEach(o => { if (o.kasir) kasirSet.add(o.kasir); });
   let options = '<option value="">Semua Kasir</option>';
-  kasirSet.forEach(k => { options += `<option value="${k}">${k}</option>`; });
+  kasirSet.forEach(k => { options += `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`; });
   const el = document.getElementById('filterKasirSelect');
   if (el) el.innerHTML = options;
 }
@@ -767,11 +765,11 @@ function applyFilters() {
 
     orderRows += `
       <tr>
-        <td>${o.id}</td>
-        <td><strong>${o.name}</strong></td>
-        <td>${o.date}</td>
+        <td>${escapeHtml(o.id)}</td>
+        <td><strong>${escapeHtml(o.name)}</strong></td>
+        <td>${escapeHtml(o.date)}</td>
         <td class="fw-bold text-dark">Rp ${tot.toLocaleString('id-ID')}</td>
-        <td><span class="badge bg-secondary">${o.kasir || 'Kasir'}</span></td>
+        <td><span class="badge bg-secondary">${escapeHtml(o.kasir || 'Kasir')}</span></td>
         <td>${infoBadge}</td>
         <td>
           <button class="btn btn-sm btn-info text-white py-0" onclick="lihatRincianModal('${o.id}')">👁️ Lihat</button>
@@ -820,7 +818,7 @@ function applyFilters() {
       }
 
       let badg = cf.type === "Masuk" ? "badge bg-success" : "badge bg-danger";
-      cfRows += `<tr><td>${cf.date}</td><td><span class="${badg}">${cf.type}</span></td><td><strong>${cf.desc}</strong></td><td><span class="badge bg-secondary">${cf.method}</span></td><td class="fw-bold ${cf.type === 'Masuk' ? 'text-success':'text-danger'}">Rp ${amountVal.toLocaleString('id-ID')}</td></tr>`;
+      cfRows += `<tr><td>${escapeHtml(cf.date)}</td><td><span class="${badg}">${escapeHtml(cf.type)}</span></td><td><strong>${escapeHtml(cf.desc)}</strong></td><td><span class="badge bg-secondary">${escapeHtml(cf.method)}</span></td><td class="fw-bold ${cf.type === 'Masuk' ? 'text-success':'text-danger'}">Rp ${amountVal.toLocaleString('id-ID')}</td></tr>`;
     }
   });
 
@@ -854,12 +852,12 @@ function lihatRincianModal(id) {
 
   let itemsHtml = '';
   itemsList.forEach(i => {
-    let fileStr = (i.fileName && i.fileName !== '-') ? ` <small class="text-muted">(File: ${i.fileName})</small>` : '';
+    let fileStr = (i.fileName && i.fileName !== '-') ? ` <small class="text-muted">(File: ${escapeHtml(i.fileName)})</small>` : '';
     itemsHtml += `
       <div class="list-group-item d-flex justify-content-between align-items-center">
         <div>
-          <strong>${i.name || i.productId}</strong>${fileStr}
-          <div class="small text-secondary">${i.desc || ''}</div>
+          <strong>${escapeHtml(i.name || i.productId)}</strong>${fileStr}
+          <div class="small text-secondary">${escapeHtml(i.desc || '')}</div>
         </div>
         <span class="fw-bold">Rp ${(parseFloat(i.subTotal) || 0).toLocaleString('id-ID')}</span>
       </div>
@@ -984,7 +982,7 @@ function renderExpenseList() {
       </td>` : '';
     rows += `
       <tr>
-        <td>${exp.date || '-'}</td>
+        <td>${escapeHtml(exp.date || '-')}</td>
         <td><strong>${escapeHtml(descText)}</strong></td>
         <td class="fw-bold text-danger">Rp ${costVal.toLocaleString('id-ID')}</td>
         ${aksiTd}
@@ -1099,15 +1097,15 @@ function reloadMasterTabs() {
         let priceRes = parseFloat(p.priceReseller) || priceNormal;
         let category = p.category || 'Umum';
         pRows += `<tr>
-          <td>${p.id}</td>
-          <td><strong>${p.name}</strong></td>
-          <td><span class="badge bg-info text-dark">${category}</span></td>
+          <td>${escapeHtml(p.id)}</td>
+          <td><strong>${escapeHtml(p.name)}</strong></td>
+          <td><span class="badge bg-info text-dark">${escapeHtml(category)}</span></td>
           <td>Rp ${priceNormal.toLocaleString('id-ID')}</td>
           <td>Rp ${priceRes.toLocaleString('id-ID')}</td>
-          <td><span class="badge bg-secondary">${p.calculationMethod}</span></td>
+          <td><span class="badge bg-secondary">${escapeHtml(p.calculationMethod)}</span></td>
           <td>
-            <button class="btn btn-sm btn-warning py-0" onclick="editProduct('${p.id}','${p.name}','${category}',${priceNormal},${priceRes},'${p.calculationMethod}')">Edit</button>
-            <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusProduct('${p.id}')">Hapus</button>
+            <button class="btn btn-sm btn-warning py-0" onclick="editProduct('${escapeHtml(p.id)}','${escapeHtml(p.name)}','${escapeHtml(category)}',${priceNormal},${priceRes},'${escapeHtml(p.calculationMethod)}')">Edit</button>
+            <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusProduct('${escapeHtml(p.id)}')">Hapus</button>
           </td>
         </tr>`; 
       });
@@ -1118,13 +1116,13 @@ function reloadMasterTabs() {
         (res.users || []).forEach(u => { 
           let roleBadge = u.role === 'admin' ? 'bg-danger' : (u.role === 'owner' ? 'bg-primary' : 'bg-info text-dark');
           uRows += `<tr>
-            <td>${u.id}</td>
-            <td><strong>${u.username}</strong></td>
+            <td>${escapeHtml(u.id)}</td>
+            <td><strong>${escapeHtml(u.username)}</strong></td>
             <td>••••••</td>
-            <td><span class="badge ${roleBadge}">${u.role}</span></td>
+            <td><span class="badge ${roleBadge}">${escapeHtml(u.role)}</span></td>
             <td>
-              <button class="btn btn-sm btn-warning py-0" onclick="editUser('${u.id}','${u.username}','','${u.role}')">Edit</button>
-              <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusUser('${u.id}')">Hapus</button>
+              <button class="btn btn-sm btn-warning py-0" onclick="editUser('${escapeHtml(u.id)}','${escapeHtml(u.username)}','','${escapeHtml(u.role)}')">Edit</button>
+              <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusUser('${escapeHtml(u.id)}')">Hapus</button>
             </td>
           </tr>`; 
         });
@@ -1135,13 +1133,13 @@ function reloadMasterTabs() {
       masterCustomers.forEach(c => { 
         let badgeType = c.type === 'Reseller' ? '<span class="badge bg-warning text-dark fw-bold">⭐ Reseller</span>' : '<span class="badge bg-secondary">Umum</span>';
         cRows += `<tr>
-          <td>${c.id}</td>
-          <td><strong>${c.name}</strong></td>
-          <td>${c.phone}</td>
+          <td>${escapeHtml(c.id)}</td>
+          <td><strong>${escapeHtml(c.name)}</strong></td>
+          <td>${escapeHtml(c.phone)}</td>
           <td>${badgeType}</td>
           <td>
-            <button class="btn btn-sm btn-warning py-0" onclick="editCustomer('${c.id}','${c.name}','${c.phone}','${c.type || 'Umum'}')">Edit</button>
-            <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusCustomer('${c.id}')">Hapus</button>
+            <button class="btn btn-sm btn-warning py-0" onclick="editCustomer('${escapeHtml(c.id)}','${escapeHtml(c.name)}','${escapeHtml(c.phone)}','${escapeHtml(c.type || 'Umum')}')">Edit</button>
+            <button class="btn btn-sm btn-outline-danger py-0" onclick="hapusCustomer('${escapeHtml(c.id)}')">Hapus</button>
           </td>
         </tr>`; 
       });
@@ -1392,7 +1390,7 @@ function renderFilteredTransactionsTab() {
       itemsList.forEach(i => {
         let itemName = i.name || i.productId || 'Item';
         let fName = (i.fileName && i.fileName !== '-') ? i.fileName : (i.desc || '');
-        itemsTextHtml += `<li><strong>${itemName}</strong> (${fName})</li>`;
+        itemsTextHtml += `<li><strong>${escapeHtml(itemName)}</strong> (${escapeHtml(fName)})</li>`;
         if (itemFilter !== '' && (itemName.toLowerCase().includes(itemFilter) || fName.toLowerCase().includes(itemFilter))) matchItem = true;
       });
     }
@@ -1409,9 +1407,9 @@ function renderFilteredTransactionsTab() {
 
       rowsHtml += `
         <tr>
-          <td><strong>${o.id}</strong></td>
-          <td><strong>${o.name}</strong></td>
-          <td class="small">${o.date}</td>
+          <td><strong>${escapeHtml(o.id)}</strong></td>
+          <td><strong>${escapeHtml(o.name)}</strong></td>
+          <td class="small">${escapeHtml(o.date)}</td>
           <td>${itemsTextHtml}</td>
           <td class="fw-bold text-primary">Rp ${totalVal.toLocaleString('id-ID')}</td>
           <td>${badgStatus}</td>
@@ -1432,7 +1430,7 @@ function populateCategoryFilterDropdown() {
   const elCat = document.getElementById('prodCategorySelect');
   if (!elCat || elCat.options.length > 1) return;
   let options = '<option value="">-- Semua Kategori --</option>';
-  (masterCategories || []).forEach(c => { options += `<option value="${c}">${c}</option>`; });
+  (masterCategories || []).forEach(c => { options += `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`; });
   elCat.innerHTML = options;
 }
 
@@ -1470,8 +1468,8 @@ function renderProductSalesReportTab() {
     rowsHtml += `
       <tr>
         <td>${no++}</td>
-        <td><strong>${p.nama}</strong></td>
-        <td><span class="badge bg-info text-dark">${p.kategori}</span></td>
+        <td><strong>${escapeHtml(p.nama)}</strong></td>
+        <td><span class="badge bg-info text-dark">${escapeHtml(p.kategori)}</span></td>
         <td class="fw-bold">${p.totalQty.toLocaleString('id-ID')}</td>
         <td>${p.totalM2 > 0 ? p.totalM2.toFixed(2) + ' m²' : '-'}</td>
         <td class="fw-bold text-success">Rp ${p.totalOmset.toLocaleString('id-ID')}</td>
@@ -1532,7 +1530,7 @@ function renderMonthlyDailyReportTab() {
     rowsHtml += `
       <tr>
         <td>${no++}</td>
-        <td><strong>${dateStr}</strong></td>
+        <td><strong>${escapeHtml(dateStr)}</strong></td>
         <td class="text-end text-success">Rp ${cash.toLocaleString('id-ID')}</td>
         <td class="text-end text-primary">Rp ${transfer.toLocaleString('id-ID')}</td>
         <td class="text-end text-warning">Rp ${qris.toLocaleString('id-ID')}</td>
@@ -1548,14 +1546,6 @@ function renderMonthlyDailyReportTab() {
   if (document.getElementById('repMonthlyTotalIn')) document.getElementById('repMonthlyTotalIn').innerText = "Rp " + grandMasuk.toLocaleString('id-ID');
   if (document.getElementById('repMonthlyTotalOut')) document.getElementById('repMonthlyTotalOut').innerText = "Rp " + grandKeluar.toLocaleString('id-ID');
   if (document.getElementById('repMonthlyNetBalance')) document.getElementById('repMonthlyNetBalance').innerText = "Rp " + (grandMasuk - grandKeluar).toLocaleString('id-ID');
-}
-
-function resetMonthlyFilter() {
-  const now = new Date();
-  if (document.getElementById('monthlyFilterMonth')) {
-    document.getElementById('monthlyFilterMonth').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }
-  renderMonthlyDailyReportTab();
 }
 
 function cetakUlangNota(id) {
@@ -1628,11 +1618,11 @@ function cetakLaporanOmsetPDF() {
 
     cleanRowsHtml += `
       <tr>
-        <td style="border: 1px solid #ccc; padding: 6px;"><strong>${o.id}</strong></td>
-        <td style="border: 1px solid #ccc; padding: 6px;">${o.name}</td>
-        <td style="border: 1px solid #ccc; padding: 6px;">${o.date}</td>
+        <td style="border: 1px solid #ccc; padding: 6px;"><strong>${escapeHtml(o.id)}</strong></td>
+        <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(o.name)}</td>
+        <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(o.date)}</td>
         <td style="border: 1px solid #ccc; padding: 6px; font-weight: bold;">Rp ${tot.toLocaleString('id-ID')}</td>
-        <td style="border: 1px solid #ccc; padding: 6px;">${o.kasir || 'Kasir'}</td>
+        <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(o.kasir || 'Kasir')}</td>
         <td style="border: 1px solid #ccc; padding: 6px;">${infoBadge}</td>
       </tr>
     `;
@@ -1641,10 +1631,10 @@ function cetakLaporanOmsetPDF() {
   const htmlPdf = `
     <div style="padding: 10px; font-family: Arial, sans-serif;">
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px;">
-        <h2 style="margin:0; font-weight: bold;">${shopInfo.shopName || 'TEST APLIKASI 2027'}</h2>
-        <div style="font-size: 12px;">${shopInfo.address || '-'} | Telp: ${shopInfo.phone || '-'}</div>
+        <h2 style="margin:0; font-weight: bold;">${escapeHtml(shopInfo.shopName || 'TEST APLIKASI 2027')}</h2>
+        <div style="font-size: 12px;">${escapeHtml(shopInfo.address || '-')} | Telp: ${escapeHtml(shopInfo.phone || '-')}</div>
         <h4 style="margin: 10px 0 0 0; text-decoration: underline;">${judulLaporan}</h4>
-        <div style="font-size: 11px;">Periode: ${start} s/d ${end} ${custFilter ? '| Filter: ' + custFilter : ''}</div>
+        <div style="font-size: 11px;">Periode: ${escapeHtml(start)} s/d ${escapeHtml(end)} ${custFilter ? '| Filter: ' + escapeHtml(custFilter) : ''}</div>
       </div>
 
       <div style="border: 1px solid #cbd5e1; background-color: #f8fafc; padding: 10px; border-radius: 6px; margin-bottom: 15px;">
@@ -1750,8 +1740,8 @@ function cetakLaporanKasPDF() {
               if (Array.isArray(itemsList)) {
                 let subDetails = [];
                 itemsList.forEach(i => {
-                  let f = (i.fileName && i.fileName !== '-') ? ` [File: ${i.fileName}]` : '';
-                  subDetails.push(`${i.name}${f}`);
+                  let f = (i.fileName && i.fileName !== '-') ? ` [File: ${escapeHtml(i.fileName)}]` : '';
+                  subDetails.push(`${escapeHtml(i.name)}${f}`);
                 });
                 if (subDetails.length > 0) {
                   rincianOrderText = `<div style="font-size: 10px; color: #475569; margin-top:2px;">↳ ${subDetails.join(', ')}</div>`;
@@ -1767,13 +1757,13 @@ function cetakLaporanKasPDF() {
 
       rowsKasHtml += `
         <tr style="${rowBgStyle}">
-          <td style="border: 1px solid #ccc; padding: 6px;">${cf.date}</td>
-          <td style="border: 1px solid #ccc; padding: 6px;"><strong>${cf.type}</strong></td>
+          <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(cf.date)}</td>
+          <td style="border: 1px solid #ccc; padding: 6px;"><strong>${escapeHtml(cf.type)}</strong></td>
           <td style="border: 1px solid #ccc; padding: 6px;">
-            <div><strong>${cf.desc}</strong></div>
+            <div><strong>${escapeHtml(cf.desc)}</strong></div>
             ${rincianOrderText}
           </td>
-          <td style="border: 1px solid #ccc; padding: 6px;">${cf.method}</td>
+          <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(cf.method)}</td>
           <td style="border: 1px solid #ccc; padding: 6px; font-weight:bold; color: ${isKeluar ? '#dc2626' : '#16a34a'};">
             Rp ${amountVal.toLocaleString('id-ID')}
           </td>
@@ -1788,10 +1778,10 @@ function cetakLaporanKasPDF() {
   const htmlPdf = `
     <div style="padding: 10px; font-family: Arial, sans-serif;">
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px;">
-        <h2 style="margin:0; font-weight: bold;">${shopInfo.shopName || 'TEST APLIKASI 2027'}</h2>
-        <div style="font-size: 12px;">${shopInfo.address || '-'} | Telp: ${shopInfo.phone || '-'}</div>
+        <h2 style="margin:0; font-weight: bold;">${escapeHtml(shopInfo.shopName || 'TEST APLIKASI 2027')}</h2>
+        <div style="font-size: 12px;">${escapeHtml(shopInfo.address || '-')} | Telp: ${escapeHtml(shopInfo.phone || '-')}</div>
         <h4 style="margin: 10px 0 0 0; text-decoration: underline;">LAPORAN JURNAL ARUS KAS</h4>
-        <div style="font-size: 11px;">Periode: ${kasStart} s/d ${kasEnd}</div>
+        <div style="font-size: 11px;">Periode: ${escapeHtml(kasStart)} s/d ${escapeHtml(kasEnd)}</div>
       </div>
 
       <h5 style="margin-bottom: 8px; font-weight:bold;">Rincian Mutasi Arus Kas:</h5>
@@ -1889,7 +1879,7 @@ function cetakDaftarTransaksiPDF() {
       itemsList.forEach(i => {
         let itemName = i.name || i.productId || 'Item';
         let fName = (i.fileName && i.fileName !== '-') ? i.fileName : (i.desc || '');
-        itemsTextHtml += `<li><strong>${itemName}</strong> (${fName})</li>`;
+        itemsTextHtml += `<li><strong>${escapeHtml(itemName)}</strong> (${escapeHtml(fName)})</li>`;
         if (itemFilter !== '' && (itemName.toLowerCase().includes(itemFilter) || fName.toLowerCase().includes(itemFilter))) matchItem = true;
       });
     }
@@ -1910,9 +1900,9 @@ function cetakDaftarTransaksiPDF() {
 
       cleanRowsHtml += `
         <tr>
-          <td style="border: 1px solid #ccc; padding: 6px;"><strong>${o.id}</strong></td>
-          <td style="border: 1px solid #ccc; padding: 6px;">${o.name}</td>
-          <td style="border: 1px solid #ccc; padding: 6px; font-size:10px;">${o.date}</td>
+          <td style="border: 1px solid #ccc; padding: 6px;"><strong>${escapeHtml(o.id)}</strong></td>
+          <td style="border: 1px solid #ccc; padding: 6px;">${escapeHtml(o.name)}</td>
+          <td style="border: 1px solid #ccc; padding: 6px; font-size:10px;">${escapeHtml(o.date)}</td>
           <td style="border: 1px solid #ccc; padding: 6px;">${itemsTextHtml}</td>
           <td style="border: 1px solid #ccc; padding: 6px; font-weight:bold;">Rp ${totalVal.toLocaleString('id-ID')}</td>
           <td style="border: 1px solid #ccc; padding: 6px;">${statusTxt}</td>
@@ -1927,10 +1917,10 @@ function cetakDaftarTransaksiPDF() {
   const htmlPdf = `
     <div style="padding: 10px;">
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px;">
-        <h2 style="margin:0; font-weight: bold;">${shopInfo.shopName}</h2>
-        <div style="font-size: 12px;">${shopInfo.address} | Telp: ${shopInfo.phone}</div>
+        <h2 style="margin:0; font-weight: bold;">${escapeHtml(shopInfo.shopName)}</h2>
+        <div style="font-size: 12px;">${escapeHtml(shopInfo.address)} | Telp: ${escapeHtml(shopInfo.phone)}</div>
         <h4 style="margin: 10px 0 0 0; text-decoration: underline;">LAPORAN DAFTAR TRANSAKSI TERFILTER</h4>
-        <div style="font-size: 11px;">Periode: ${start} s/d ${end}</div>
+        <div style="font-size: 11px;">Periode: ${escapeHtml(start)} s/d ${escapeHtml(end)}</div>
       </div>
 
       <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 15px;">
@@ -2022,7 +2012,7 @@ function cetakLaporanBulananPDF() {
     rowsHtml += `
       <tr>
         <td style="border: 1px solid #ccc; padding: 3px; text-align: center;">${no++}</td>
-        <td style="border: 1px solid #ccc; padding: 3px;"><strong>${dateStr}</strong></td>
+        <td style="border: 1px solid #ccc; padding: 3px;"><strong>${escapeHtml(dateStr)}</strong></td>
         <td style="border: 1px solid #ccc; padding: 3px; text-align: right; color: #16a34a;">Rp ${cash.toLocaleString('id-ID')}</td>
         <td style="border: 1px solid #ccc; padding: 3px; text-align: right; color: #2563eb;">Rp ${transfer.toLocaleString('id-ID')}</td>
         <td style="border: 1px solid #ccc; padding: 3px; text-align: right; color: #d97706;">Rp ${qris.toLocaleString('id-ID')}</td>
@@ -2038,10 +2028,10 @@ function cetakLaporanBulananPDF() {
   const htmlPdf = `
     <div style="padding: 0; font-family: Arial, sans-serif;">
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 10px;">
-        <h2 style="margin:0; font-weight: bold; font-size: 16px;">${shopInfo.shopName || 'TEST APLIKASI 2027'}</h2>
-        <div style="font-size: 10px;">${shopInfo.address || '-'} | Telp: ${shopInfo.phone || '-'}</div>
+        <h2 style="margin:0; font-weight: bold; font-size: 16px;">${escapeHtml(shopInfo.shopName || 'TEST APLIKASI 2027')}</h2>
+        <div style="font-size: 10px;">${escapeHtml(shopInfo.address || '-')} | Telp: ${escapeHtml(shopInfo.phone || '-')}</div>
         <h4 style="margin: 5px 0 0 0; text-decoration: underline; font-size: 14px;">LAPORAN MUTASI KAS BULANAN (PER HARI)</h4>
-        <div style="font-size: 10px;">Periode Bulan: <strong>${selectedMonth}</strong></div>
+        <div style="font-size: 10px;">Periode Bulan: <strong>${escapeHtml(selectedMonth)}</strong></div>
       </div>
 
       <table style="width: 100%; border-collapse: collapse; font-size: 8.5px; margin-bottom: 10px;">
@@ -2098,4 +2088,256 @@ function cetakLaporanBulananPDF() {
     window.print();
     document.body.classList.remove('print-mode-pdf');
   }, 150);
+}
+
+// ==================== LAPORAN TAHUNAN (PER BULAN) ====================
+const NAMA_BULAN_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+function populateYearlyFilterOptions() {
+  const sel = document.getElementById('yearlyFilterYear');
+  if (!sel) return;
+  const currentYear = String(new Date().getFullYear());
+  const years = new Set([currentYear]);
+
+  ((cachedReportData && cachedReportData.cashFlowList) || []).forEach(cf => {
+    if (cf.date) {
+      const y = String(cf.date).substring(0, 4);
+      if (/^\d{4}$/.test(y)) years.add(y);
+    }
+  });
+
+  const sortedYears = Array.from(years).sort().reverse();
+  const prevVal = sel.value;
+  sel.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+  sel.value = sortedYears.includes(prevVal) ? prevVal : currentYear;
+}
+
+function toggleMonthlyYearlyMode() {
+  const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
+  const isYearly = mode === 'yearly';
+
+  document.getElementById('wrapFilterMonth')?.classList.toggle('d-none', isYearly);
+  document.getElementById('wrapFilterYear')?.classList.toggle('d-none', !isYearly);
+
+  const th = document.getElementById('thMonthlyYearlyPeriod');
+  const lblIn = document.getElementById('lblMonthlyTotalIn');
+  const lblOut = document.getElementById('lblMonthlyTotalOut');
+
+  if (th) th.innerText = isYearly ? 'Bulan' : 'Tanggal';
+  if (lblIn) lblIn.innerText = isYearly ? 'Total Masuk Tahun Ini' : 'Total Masuk Bulan Ini';
+  if (lblOut) lblOut.innerText = isYearly ? 'Total Keluar Tahun Ini' : 'Total Keluar Bulan Ini';
+
+  if (isYearly) {
+    populateYearlyFilterOptions();
+    renderYearlyReportTab();
+  } else {
+    renderMonthlyDailyReportTab();
+  }
+}
+
+function renderYearlyReportTab() {
+  const yearSel = document.getElementById('yearlyFilterYear');
+  const selectedYear = (yearSel && yearSel.value) ? yearSel.value : String(new Date().getFullYear());
+  const cashFlowList = (cachedReportData && cachedReportData.cashFlowList) ? cachedReportData.cashFlowList : [];
+
+  const mapMonths = {};
+  for (let m = 1; m <= 12; m++) {
+    const mm = String(m).padStart(2, '0');
+    mapMonths[mm] = { cash: 0, transfer: 0, qris: 0, masuk: 0, keluar: 0 };
+  }
+
+  cashFlowList.forEach(cf => {
+    if (!cf.date) return;
+    const dateStr = String(cf.date);
+    if (dateStr.substring(0, 4) !== selectedYear) return;
+    const mm = dateStr.substring(5, 7);
+    if (!mapMonths[mm]) return;
+
+    const amount = parseFloat(cf.amount) || 0;
+    if (cf.type === 'Masuk') {
+      mapMonths[mm].masuk += amount;
+      const m = (cf.method || 'Cash').toLowerCase();
+      if (m === 'cash' || m === 'tunai') mapMonths[mm].cash += amount;
+      else if (m === 'transfer') mapMonths[mm].transfer += amount;
+      else if (m === 'qris') mapMonths[mm].qris += amount;
+      else mapMonths[mm].cash += amount;
+    } else if (cf.type === 'Keluar' || cf.type === 'Pengeluaran') {
+      mapMonths[mm].keluar += amount;
+    }
+  });
+
+  let rowsHtml = '', grandMasuk = 0, grandKeluar = 0;
+  for (let i = 0; i < 12; i++) {
+    const mm = String(i + 1).padStart(2, '0');
+    const { cash, transfer, qris, masuk, keluar } = mapMonths[mm];
+    const nett = masuk - keluar;
+    grandMasuk += masuk;
+    grandKeluar += keluar;
+
+    rowsHtml += `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${NAMA_BULAN_ID[i]} ${selectedYear}</strong></td>
+        <td class="text-end text-success">Rp ${cash.toLocaleString('id-ID')}</td>
+        <td class="text-end text-primary">Rp ${transfer.toLocaleString('id-ID')}</td>
+        <td class="text-end text-warning">Rp ${qris.toLocaleString('id-ID')}</td>
+        <td class="text-end text-success fw-bold">Rp ${masuk.toLocaleString('id-ID')}</td>
+        <td class="text-end text-danger fw-bold">Rp ${keluar.toLocaleString('id-ID')}</td>
+        <td class="text-end fw-bold ${nett >= 0 ? 'text-primary' : 'text-danger'}">Rp ${nett.toLocaleString('id-ID')}</td>
+      </tr>`;
+  }
+
+  const bodyEl = document.getElementById('monthlyReportTableBody');
+  if (bodyEl) bodyEl.innerHTML = rowsHtml;
+
+  if (document.getElementById('repMonthlyTotalIn')) document.getElementById('repMonthlyTotalIn').innerText = "Rp " + grandMasuk.toLocaleString('id-ID');
+  if (document.getElementById('repMonthlyTotalOut')) document.getElementById('repMonthlyTotalOut').innerText = "Rp " + grandKeluar.toLocaleString('id-ID');
+  if (document.getElementById('repMonthlyNetBalance')) document.getElementById('repMonthlyNetBalance').innerText = "Rp " + (grandMasuk - grandKeluar).toLocaleString('id-ID');
+}
+
+function cetakLaporanBulananAtauTahunanPDF() {
+  const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
+  if (mode === 'yearly') cetakLaporanTahunanPDF();
+  else cetakLaporanBulananPDF();
+}
+
+function cetakLaporanTahunanPDF() {
+  const yearSel = document.getElementById('yearlyFilterYear');
+  const selectedYear = (yearSel && yearSel.value) ? yearSel.value : String(new Date().getFullYear());
+  const cashFlowList = (cachedReportData && cachedReportData.cashFlowList) ? cachedReportData.cashFlowList : [];
+
+  const mapMonths = {};
+  for (let m = 1; m <= 12; m++) {
+    mapMonths[String(m).padStart(2, '0')] = { cash: 0, transfer: 0, qris: 0, masuk: 0, keluar: 0 };
+  }
+
+  cashFlowList.forEach(cf => {
+    if (!cf.date) return;
+    const dateStr = String(cf.date);
+    if (dateStr.substring(0, 4) !== selectedYear) return;
+    const mm = dateStr.substring(5, 7);
+    if (!mapMonths[mm]) return;
+
+    const amount = parseFloat(cf.amount) || 0;
+    if (cf.type === 'Masuk') {
+      mapMonths[mm].masuk += amount;
+      const m = (cf.method || 'Cash').toLowerCase();
+      if (m === 'cash' || m === 'tunai') mapMonths[mm].cash += amount;
+      else if (m === 'transfer') mapMonths[mm].transfer += amount;
+      else if (m === 'qris') mapMonths[mm].qris += amount;
+      else mapMonths[mm].cash += amount;
+    } else if (cf.type === 'Keluar' || cf.type === 'Pengeluaran') {
+      mapMonths[mm].keluar += amount;
+    }
+  });
+
+  let rowsHtml = '';
+  let grandCash = 0, grandTransfer = 0, grandQris = 0, grandMasuk = 0, grandKeluar = 0;
+
+  for (let i = 0; i < 12; i++) {
+    const mm = String(i + 1).padStart(2, '0');
+    const { cash, transfer, qris, masuk, keluar } = mapMonths[mm];
+    const nett = masuk - keluar;
+
+    grandCash += cash;
+    grandTransfer += transfer;
+    grandQris += qris;
+    grandMasuk += masuk;
+    grandKeluar += keluar;
+
+    rowsHtml += `
+      <tr>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: center;">${i + 1}</td>
+        <td style="border: 1px solid #ccc; padding: 4px;"><strong>${NAMA_BULAN_ID[i]} ${selectedYear}</strong></td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #16a34a;">Rp ${cash.toLocaleString('id-ID')}</td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #2563eb;">Rp ${transfer.toLocaleString('id-ID')}</td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #d97706;">Rp ${qris.toLocaleString('id-ID')}</td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #16a34a; font-weight: bold;">Rp ${masuk.toLocaleString('id-ID')}</td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #dc2626; font-weight: bold;">Rp ${keluar.toLocaleString('id-ID')}</td>
+        <td style="border: 1px solid #ccc; padding: 4px; text-align: right; font-weight: bold;">Rp ${nett.toLocaleString('id-ID')}</td>
+      </tr>
+    `;
+  }
+
+  const grandNett = grandMasuk - grandKeluar;
+
+  const htmlPdf = `
+    <div style="padding: 0; font-family: Arial, sans-serif;">
+      <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 10px;">
+        <h2 style="margin:0; font-weight: bold; font-size: 16px;">${escapeHtml(shopInfo.shopName || 'TEST APLIKASI 2027')}</h2>
+        <div style="font-size: 10px;">${escapeHtml(shopInfo.address || '-')} | Telp: ${escapeHtml(shopInfo.phone || '-')}</div>
+        <h4 style="margin: 5px 0 0 0; text-decoration: underline; font-size: 14px;">LAPORAN MUTASI KAS TAHUNAN (PER BULAN)</h4>
+        <div style="font-size: 10px;">Periode Tahun: <strong>${escapeHtml(selectedYear)}</strong></div>
+      </div>
+
+      <table style="width: 100%; border-collapse: collapse; font-size: 9px; margin-bottom: 10px;">
+        <thead>
+          <tr style="background-color: #f1f5f9; text-align: left;">
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: center; width: 25px;">No</th>
+            <th style="border: 1px solid #ccc; padding: 4px;">Bulan</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">Cash</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">Transfer</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">QRIS</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">Total Masuk</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">Total Keluar</th>
+            <th style="border: 1px solid #ccc; padding: 4px; text-align: right;">Saldo Nett</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot>
+          <tr style="background-color: #e2e8f0; font-weight: bold; font-size: 9.5px;">
+            <td colspan="2" style="border: 1px solid #ccc; padding: 4px; text-align: right;">TOTAL:</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #16a34a;">Rp ${grandCash.toLocaleString('id-ID')}</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #2563eb;">Rp ${grandTransfer.toLocaleString('id-ID')}</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #d97706;">Rp ${grandQris.toLocaleString('id-ID')}</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #16a34a;">Rp ${grandMasuk.toLocaleString('id-ID')}</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #dc2626;">Rp ${grandKeluar.toLocaleString('id-ID')}</td>
+            <td style="border: 1px solid #ccc; padding: 4px; text-align: right; color: #0284c7;">Rp ${grandNett.toLocaleString('id-ID')}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div style="margin-top: 15px; display: flex; justify-content: space-between; font-size: 9px;">
+        <div style="text-align:center; width: 150px;">
+          <div>Pemilik Toko</div>
+          <br><br>
+          <div>( ............................ )</div>
+        </div>
+        <div style="text-align:center; width: 150px;">
+          <div>Kasir / Admin</div>
+          <br><br>
+          <div>( ............................ )</div>
+        </div>
+      </div>
+
+      <div style="margin-top: 10px; text-align: right; font-size: 8px; color: #666;">Dicetak pada: ${new Date().toLocaleString('id-ID')}</div>
+    </div>
+  `;
+
+  document.getElementById('pdfKasReportArea').innerHTML = htmlPdf;
+  document.body.classList.remove('print-mode-thermal');
+  document.body.classList.add('print-mode-pdf');
+
+  setTimeout(() => {
+    window.print();
+    document.body.classList.remove('print-mode-pdf');
+  }, 150);
+}
+
+function resetMonthlyFilter() {
+  const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
+  const now = new Date();
+  if (mode === 'yearly') {
+    const sel = document.getElementById('yearlyFilterYear');
+    if (sel) sel.value = String(now.getFullYear());
+    renderYearlyReportTab();
+  } else {
+    if (document.getElementById('monthlyFilterMonth')) {
+      document.getElementById('monthlyFilterMonth').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+    renderMonthlyDailyReportTab();
+  }
 }

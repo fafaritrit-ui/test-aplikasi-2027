@@ -87,3 +87,22 @@ CREATE INDEX IF NOT EXISTS idx_payments_tanggal ON payments(tanggal);
 CREATE INDEX IF NOT EXISTS idx_payments_id_order ON payments(id_order);
 CREATE INDEX IF NOT EXISTS idx_order_details_id_order ON order_details(id_order);
 CREATE INDEX IF NOT EXISTS idx_expenses_createdAt ON expenses(createdAt);
+
+-- ===== Tambahan keamanan (revisi) =====
+-- Penghitung percobaan login gagal dan kunci sementara
+CREATE TABLE IF NOT EXISTS login_attempts (
+  username TEXT PRIMARY KEY,
+  failCount INTEGER DEFAULT 0,
+  lockedUntil INTEGER DEFAULT 0
+);
+
+-- Jejak audit: siapa melakukan apa dan kapan
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor TEXT,
+  action TEXT,
+  targetId TEXT,
+  detail TEXT,
+  createdAt TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_createdAt ON audit_log(createdAt);

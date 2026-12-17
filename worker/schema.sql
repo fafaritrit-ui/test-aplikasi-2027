@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS expenses (
   id TEXT PRIMARY KEY,
   description TEXT,
   cost REAL DEFAULT 0,
-  createdAt TEXT
+  createdAt TEXT,
+  createdBy TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_createdAt ON orders(createdAt);

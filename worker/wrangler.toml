@@ -1,8 +1,14 @@
 name = "test-aplikasi-2027"
 main = "worker.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2025-01-01"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "test-aplikasi-2027"
 database_id = "81b3c57b-387d-4b7b-a809-2f484162a5df"
+
+[vars]
+ALLOWED_ORIGINS = "https://test-aplikasi-2027.pages.dev,http://localhost:8787,http://127.0.0.1:5500"
+
+# Secret (jangan taruh di file ini, jalankan via CLI):
+# npx wrangler secret put AUTH_SECRET

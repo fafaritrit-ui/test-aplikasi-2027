@@ -668,6 +668,10 @@ function setDefaultReportDates() {
   if (elTxEnd && !elTxEnd.value) elTxEnd.value = todayStr;
 }
 
+let reportFetchedAt = 0;
+const REPORT_TTL_MS = 2 * 60 * 1000; // data laporan dianggap baru selama 2 menit
+
+// Dipanggil setelah simpan/hapus: selalu ambil data terbaru dari server
 function loadReport() {
   setDefaultReportDates();
 
@@ -678,15 +682,8 @@ function loadReport() {
       hideLoading();
       if (rep && !rep.error) {
         cachedReportData = rep;
-        populateKasirFilterDropdown();
-        populateCategoryFilterDropdown();
-        populateYearlyFilterOptions();
-        applyFilters();
-        renderFilteredTransactionsTab();
-        renderProductSalesReportTab();
-        const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
-        if (mode === 'yearly') renderYearlyReportTab();
-        else renderMonthlyDailyReportTab();
+        reportFetchedAt = Date.now();
+        renderReportFromCache();
       } else if (rep && rep.error) {
         alert("Error Database D1: " + rep.error);
       }
@@ -695,6 +692,28 @@ function loadReport() {
       hideLoading();
       console.error("Gagal memuat laporan:", err);
     });
+}
+
+// Dipanggil saat pindah tab: pakai data yang masih baru, tanpa unduh ulang
+function openReportTab() {
+  if (cachedReportData && Date.now() - reportFetchedAt < REPORT_TTL_MS) {
+    renderReportFromCache();
+    return;
+  }
+  loadReport();
+}
+
+function renderReportFromCache() {
+  setDefaultReportDates();
+  populateKasirFilterDropdown();
+  populateCategoryFilterDropdown();
+  populateYearlyFilterOptions();
+  applyFilters();
+  renderFilteredTransactionsTab();
+  renderProductSalesReportTab();
+  const mode = document.getElementById('reportPeriodMode')?.value || 'monthly';
+  if (mode === 'yearly') renderYearlyReportTab();
+  else renderMonthlyDailyReportTab();
 }
 
 function populateKasirFilterDropdown() {
@@ -1111,7 +1130,17 @@ function submitPengeluaran(e) {
   });
 }
 
+let masterFetchedAt = 0;
+const MASTER_TTL_MS = 5 * 60 * 1000; // data master dianggap baru selama 5 menit
+
+// Dipanggil saat pindah tab Master: lewati unduh jika data masih baru
+function openMasterTab() {
+  if (Date.now() - masterFetchedAt < MASTER_TTL_MS) return;
+  reloadMasterTabs();
+}
+
 function reloadMasterTabs() {
+  masterFetchedAt = Date.now();
   const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
   const adminAccess = isAdminRole(currentUser.role);
 

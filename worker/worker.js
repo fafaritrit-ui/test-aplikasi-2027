@@ -406,7 +406,8 @@ export default {
           description: e.description,
           cost: e.cost,
           date: e.createdAt,
-          createdAt: e.createdAt
+          createdAt: e.createdAt,
+          createdBy: e.createdBy || "-"
         }));
 
         let cashFlowList = [];
@@ -671,9 +672,17 @@ export default {
         }
 
         const expenseTime = data.createdAt || getWIBTimestamp();
-        await env.DB.prepare(
-          "INSERT OR REPLACE INTO expenses (id, description, cost, createdAt) VALUES (?, ?, ?, ?)"
-        ).bind(data.id, data.description, Number(data.cost || 0), expenseTime).run();
+        if (existing) {
+          // Edit: pembuat asli tetap, tidak diganti
+          await env.DB.prepare(
+            "UPDATE expenses SET description = ?, cost = ?, createdAt = ? WHERE id = ?"
+          ).bind(data.description, Number(data.cost || 0), expenseTime, data.id).run();
+        } else {
+          // Pengeluaran baru: catat siapa yang memasukkan
+          await env.DB.prepare(
+            "INSERT INTO expenses (id, description, cost, createdAt, createdBy) VALUES (?, ?, ?, ?, ?)"
+          ).bind(data.id, data.description, Number(data.cost || 0), expenseTime, authUser.username).run();
+        }
         return Response.json({ success: true }, { headers: corsHeaders });
       }
 

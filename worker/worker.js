@@ -184,7 +184,7 @@ export default {
     // ==================== KEAMANAN: KONSTANTA & AUDIT ====================
     const ALLOWED_ROLES = ["admin", "owner", "supervisor", "spv", "kasir", "operator"];
     const LOGIN_MAX_FAIL = 5;
-    const LOGIN_LOCK_MS = 15 * 60 * 1000;
+    const LOGIN_LOCK_MS = 5 * 60 * 1000;
 
     async function logAudit(actor, action, targetId, detail) {
       try {
@@ -211,11 +211,18 @@ export default {
         }
 
         // Cek kunci sementara akibat terlalu banyak percobaan gagal
-        const loginKey = String(username).trim().toLowerCase();
+        // Kunci berdasarkan kombinasi IP + username: akun tetap bisa dipakai dari tempat lain
+        const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const loginKey = clientIp + "|" + String(username).trim().toLowerCase();
         const nowMs = Date.now();
-        const attempt = await env.DB.prepare(
-          "SELECT failCount, lockedUntil FROM login_attempts WHERE username = ?"
-        ).bind(loginKey).first();
+        let attempt = null;
+        try {
+          attempt = await env.DB.prepare(
+            "SELECT failCount, lockedUntil FROM login_attempts WHERE username = ?"
+          ).bind(loginKey).first();
+        } catch (e) {
+          console.error("Tabel login_attempts belum siap (jalankan schema.sql --remote):", e);
+        }
         if (attempt && Number(attempt.lockedUntil) > nowMs) {
           const sisaMenit = Math.ceil((Number(attempt.lockedUntil) - nowMs) / 60000);
           return Response.json(
@@ -237,10 +244,14 @@ export default {
           const prevFail = attempt ? Number(attempt.failCount || 0) : 0;
           const fail = prevFail + 1;
           const locking = fail >= LOGIN_MAX_FAIL;
-          await env.DB.prepare(
-            "INSERT INTO login_attempts (username, failCount, lockedUntil) VALUES (?, ?, ?) " +
-            "ON CONFLICT(username) DO UPDATE SET failCount = excluded.failCount, lockedUntil = excluded.lockedUntil"
-          ).bind(loginKey, locking ? 0 : fail, locking ? nowMs + LOGIN_LOCK_MS : 0).run();
+          try {
+            await env.DB.prepare(
+              "INSERT INTO login_attempts (username, failCount, lockedUntil) VALUES (?, ?, ?) " +
+              "ON CONFLICT(username) DO UPDATE SET failCount = excluded.failCount, lockedUntil = excluded.lockedUntil"
+            ).bind(loginKey, locking ? 0 : fail, locking ? nowMs + LOGIN_LOCK_MS : 0).run();
+          } catch (e) {
+            console.error("Gagal mencatat percobaan login:", e);
+          }
           return Response.json({ success: false, message: "Username/Password Salah!" }, { status: 401, headers: corsHeaders });
         }
 
@@ -251,7 +262,11 @@ export default {
         }
 
         // Login berhasil: reset hitungan percobaan gagal
-        await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(loginKey).run();
+        try {
+          await env.DB.prepare("DELETE FROM login_attempts WHERE username = ?").bind(loginKey).run();
+        } catch (e) {
+          console.error("Gagal mereset percobaan login:", e);
+        }
 
         const userSafe = { id: userRow.id, username: userRow.username, role: userRow.role };
         const token = await signToken(userSafe);

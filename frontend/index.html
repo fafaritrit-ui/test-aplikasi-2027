@@ -175,6 +175,12 @@
 
       <div class="card shadow-sm p-4 bg-white">
         <h5 class="fw-bold mb-3 border-bottom pb-2 text-danger">📋 Daftar Pengeluaran</h5>
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-md-3"><label class="form-label small fw-bold">Mulai Tanggal</label><input type="date" id="expStartDate" class="form-control form-control-sm" onchange="renderExpenseList()"></div>
+          <div class="col-md-3"><label class="form-label small fw-bold">Sampai Tanggal</label><input type="date" id="expEndDate" class="form-control form-control-sm" onchange="renderExpenseList()"></div>
+          <div class="col-md-3"><button class="btn btn-outline-secondary btn-sm w-100" onclick="setExpenseFilterThisMonth()">📅 Bulan Ini</button></div>
+          <div class="col-md-3"><button class="btn btn-outline-secondary btn-sm w-100" onclick="document.getElementById('expStartDate').value='';document.getElementById('expEndDate').value='';renderExpenseList();">📂 Semua Tanggal</button></div>
+        </div>
         <div class="table-responsive">
           <table class="table table-sm table-striped align-middle">
             <thead class="table-light">
@@ -182,6 +188,7 @@
                 <th>Tanggal</th>
                 <th>Deskripsi / Keperluan</th>
                 <th>Nominal</th>
+                <th>Dimasukkan oleh</th>
                 <th id="thExpAksi" class="d-none">Aksi</th>
               </tr>
             </thead>

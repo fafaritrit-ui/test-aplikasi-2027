@@ -25,7 +25,7 @@
 <div id="view-login" class="d-none" style="min-height: 100vh; background: #f1f5f9; display: flex; align-items: center; justify-content: center;">
   <div class="card shadow-lg p-4 bg-white" style="width: 100%; max-width: 380px; border-radius: 12px; border: none;">
     <div class="text-center mb-4">
-      <h4 class="fw-bold text-primary">Test Aplikasi 2027</h4>
+      <h4 class="fw-bold text-primary"><span id="loginAppTitle">Test Aplikasi 2027</span></h4>
       <p class="text-muted small">Silakan login sesuai akun Anda</p>
     </div>
     <form onsubmit="handleLoginApp(event)">
@@ -388,6 +388,16 @@
             <div class="col-md-6">
               <label class="form-label fw-semibold">No. Telepon / WhatsApp</label>
               <input type="text" id="setPhone" class="form-control" required>
+            </div>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Nama Aplikasi (judul tab browser &amp; halaman login)</label>
+              <input type="text" id="setAppTitle" class="form-control" placeholder="Contoh: Prink.id">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Link Favicon (ikon tab browser)</label>
+              <input type="url" id="setFaviconUrl" class="form-control" placeholder="https://...">
             </div>
           </div>
           <div class="mb-3">

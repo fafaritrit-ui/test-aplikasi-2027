@@ -152,6 +152,9 @@ function renderAppView() {
         if (document.getElementById('setLogoUrl')) document.getElementById('setLogoUrl').value = shopInfo.logoUrl || '';
         if (document.getElementById('setPrinterWidth')) document.getElementById('setPrinterWidth').value = shopInfo.printerWidth || '80mm';
         if (document.getElementById('setReceiptFooter')) document.getElementById('setReceiptFooter').value = shopInfo.receiptFooter || '';
+        if (document.getElementById('setAppTitle')) document.getElementById('setAppTitle').value = settings.appTitle || '';
+        if (document.getElementById('setFaviconUrl')) document.getElementById('setFaviconUrl').value = settings.faviconUrl || '';
+        applyBranding(settings);
         applyPrinterWidthUI(shopInfo.printerWidth);
       }
       updateTotalCalculations();
@@ -1404,7 +1407,9 @@ function submitSettings(e) {
     phone: document.getElementById('setPhone').value, 
     logoUrl: document.getElementById('setLogoUrl').value,
     printerWidth: document.getElementById('setPrinterWidth').value,
-    receiptFooter: document.getElementById('setReceiptFooter').value
+    receiptFooter: document.getElementById('setReceiptFooter').value,
+    appTitle: document.getElementById('setAppTitle').value,
+    faviconUrl: document.getElementById('setFaviconUrl').value
   };
   showLoading("Menyimpan Pengaturan Toko...");
   apiFetch('/saveShopSettings', {
@@ -1416,6 +1421,7 @@ function submitSettings(e) {
   .then(() => {
     hideLoading();
     shopInfo = { ...shopInfo, ...data };
+    applyBranding(data);
     applyPrinterWidthUI(shopInfo.printerWidth);
     updateTotalCalculations();
     alert("Pengaturan Toko Berhasil Disimpan!"); 
@@ -2485,3 +2491,34 @@ function setupSortableTables() {
   });
 }
 document.addEventListener('DOMContentLoaded', setupSortableTables);
+
+
+// ==================== BRANDING: NAMA APLIKASI & FAVICON ====================
+function applyBranding(s) {
+  if (!s) return;
+  const title = String(s.appTitle || s.shopName || '').trim();
+  if (title) {
+    document.title = title;
+    const loginTitle = document.getElementById('loginAppTitle');
+    if (loginTitle) loginTitle.innerText = title;
+  }
+  const fav = String(s.faviconUrl || '').trim();
+  if (fav && /^https?:\/\//i.test(fav)) {
+    let link = document.querySelector("link[rel='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = fav;
+  }
+}
+
+// Halaman login belum punya sesi, jadi branding diambil dari endpoint publik
+function loadBrandingPublic() {
+  fetch(`${API_BASE}/getShopSettings`)
+    .then(r => r.json())
+    .then(s => applyBranding(s))
+    .catch(() => {});
+}
+document.addEventListener('DOMContentLoaded', loadBrandingPublic);

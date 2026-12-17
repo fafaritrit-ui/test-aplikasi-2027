@@ -121,3 +121,10 @@ body { background-color: #f8fafc; font-family: Arial, Helvetica, sans-serif; }
     print-color-adjust: exact;
   }
 }
+
+
+/* Sort tabel laporan */
+th.sort-th { cursor: pointer; user-select: none; white-space: nowrap; }
+th.sort-th::after { content: " \2195"; opacity: .35; font-size: .8em; }
+th.sort-th[data-sort="asc"]::after { content: " \25B2"; opacity: 1; }
+th.sort-th[data-sort="desc"]::after { content: " \25BC"; opacity: 1; }

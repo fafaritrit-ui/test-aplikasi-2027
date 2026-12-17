@@ -74,9 +74,9 @@
       <div class="collapse navbar-collapse" id="navbarNav">
         <ul class="navbar-nav ms-auto">
           <li class="nav-item"><a class="nav-link active" onclick="switchTab('kasir-tab', this)">Kasir</a></li>
-          <li class="nav-item"><a class="nav-link" onclick="switchTab('pengeluaran-tab', this); loadReport();">Pengeluaran</a></li>
-          <li class="nav-item"><a class="nav-link" onclick="switchTab('laporan-tab', this); loadReport();">Laporan</a></li>
-          <li class="nav-item" id="navItemMaster"><a class="nav-link" onclick="switchTab('master-tab', this); reloadMasterTabs();">Master Data</a></li>
+          <li class="nav-item"><a class="nav-link" onclick="switchTab('pengeluaran-tab', this); openReportTab();">Pengeluaran</a></li>
+          <li class="nav-item"><a class="nav-link" onclick="switchTab('laporan-tab', this); openReportTab();">Laporan</a></li>
+          <li class="nav-item" id="navItemMaster"><a class="nav-link" onclick="switchTab('master-tab', this); openMasterTab();">Master Data</a></li>
           <li class="nav-item d-none" id="navItemLog"><a class="nav-link" onclick="switchTab('log-tab', this); loadAuditLog();">Log Aktivitas</a></li>
           <li class="nav-item" id="navItemSettings"><a class="nav-link" onclick="switchTab('settings-tab', this)">Setting Toko</a></li>
           <li class="nav-item ms-2"><button class="btn btn-outline-danger btn-sm my-1" id="btnLogoutNav" onclick="logoutApp()">Keluar</button></li>

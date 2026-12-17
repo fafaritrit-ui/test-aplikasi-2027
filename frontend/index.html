@@ -77,6 +77,7 @@
           <li class="nav-item"><a class="nav-link" onclick="switchTab('pengeluaran-tab', this); loadReport();">Pengeluaran</a></li>
           <li class="nav-item"><a class="nav-link" onclick="switchTab('laporan-tab', this); loadReport();">Laporan</a></li>
           <li class="nav-item" id="navItemMaster"><a class="nav-link" onclick="switchTab('master-tab', this); reloadMasterTabs();">Master Data</a></li>
+          <li class="nav-item d-none" id="navItemLog"><a class="nav-link" onclick="switchTab('log-tab', this); loadAuditLog();">Log Aktivitas</a></li>
           <li class="nav-item" id="navItemSettings"><a class="nav-link" onclick="switchTab('settings-tab', this)">Setting Toko</a></li>
           <li class="nav-item ms-2"><button class="btn btn-outline-danger btn-sm my-1" id="btnLogoutNav" onclick="logoutApp()">Keluar</button></li>
         </ul>
@@ -352,6 +353,22 @@
     </div>
 
     <!-- TAB 5: SETTING TOKO -->
+    <div id="log-tab" class="tab-content-area d-none">
+      <div class="card shadow-sm p-4 bg-white">
+        <div class="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
+          <h5 class="fw-bold m-0 text-dark">🕵️ Log Aktivitas (Khusus Admin)</h5>
+          <button class="btn btn-sm btn-outline-primary" onclick="loadAuditLog()">🔄 Muat Ulang</button>
+        </div>
+        <p class="small text-muted mb-2">200 aktivitas terbaru: hapus order, hapus pengeluaran, tambah/ubah/hapus user.</p>
+        <div class="table-responsive">
+          <table class="table table-sm table-striped align-middle">
+            <thead><tr><th>Waktu</th><th>Oleh</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
+            <tbody id="auditLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div id="settings-tab" class="tab-content-area d-none">
       <div class="card shadow-sm p-4 bg-white" style="max-width: 650px; margin: 0 auto;">
         <h5 class="fw-bold mb-3 border-bottom pb-2 text-dark">⚙️ Pengaturan Identitas Toko, Printer & Footer Struk</h5>
